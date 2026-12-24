@@ -67,11 +67,15 @@ test "site export writes the API without private Discord text" {
         state.projects.push(p)
         core.rank_projects(mut state.projects, 100)
         export_site("/site", state)?
+        let openapi: Option<str> = try std.sys.Fs.read_text("/site/openapi.json")
+        assert openapi.is_some() == core.API_IS_PUBLIC
+        assert std.sys.Fs.read_text("/site/404.html")?.contains("/api/v1/words/json.json") == core.API_IS_PUBLIC
+        assert !std.sys.Fs.read_text("/site/grimoire.json")?.contains("secret-")
+        export_api("/site", core.public_state(state))?
         assert std.sys.Fs.read_text("/site/openapi.json")?.contains("3.2.1")
         assert std.sys.Fs.read_text("/site/api/index.html")?.contains("--remote")
         assert std.sys.Fs.read_text("/site/api/v1/libraries.json")?.contains("orhun/codec")
         assert std.sys.Fs.read_text("/site/api/v1/words/parser.json")?.contains("orhun/codec")
-        assert std.sys.Fs.read_text("/site/404.html")?.contains("/api/v1/words/json.json")
         assert !std.sys.Fs.read_text("/site/api/v1/projects/orhun/codec.json")?.contains("secret-")
     }
 }

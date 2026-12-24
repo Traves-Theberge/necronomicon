@@ -132,11 +132,23 @@ test "the reference page covers every operation and model" {
         assert page.contains("https://x.test/mcp") == live
         assert page.contains("blood build app.main") && page.contains("necronomicon.exe") && page.contains("xcode-select") && page.contains("apt install") && page.contains("#searchProjects") == live
         assert page.contains("id=\"install\"") && page.contains("mcp --remote")
-        assert page.contains("docker run --rm --init -p 127.0.0.1:8787:8787") && page.contains("mcp add --scope user necronomicon") && page.contains("docker run -i --rm ")
+        assert page.contains("mcp add --scope user necronomicon") && page.contains("docker run -i --rm ")
         assert !page.contains("</b> </summary>")
         for file in ["linux-x86_64.tar.gz", "macos-arm64.tar.gz", "windows-x86_64.zip"] { assert page.contains("releases/latest/download/necronomicon-$file") == RELEASE_IS_OUT }
         assert page.contains("releases/latest") == RELEASE_IS_OUT
     }
+}
+
+test "the page leaves the API out until it is public" {
+    let state = sample_state()
+    for live in [true, false] {
+        let page = render_mcp_page(state, "https://x.test", live)
+        for hidden in ["openapi", "/api/v1/", "verb", "#model-", "data-tag=\"models\"", "#findByWord"] { assert !page.contains(hidden) }
+        for t in agent_tools() { assert page.contains("id=\"tool-${t.name}\"") }
+        assert page.contains("id=\"install\"") && page.contains("id=\"mcp\"")
+        assert (render_docs_page(state, "https://x.test", live) == page) != API_IS_PUBLIC
+    }
+    assert render_agent_skill_md().contains("/api/v1/") == API_IS_PUBLIC
 }
 
 test "a page on someone's own computer prints the public address" {

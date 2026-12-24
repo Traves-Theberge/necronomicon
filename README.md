@@ -35,7 +35,7 @@ docker build -t necronomicon https://github.com/sxnzs/necronomicon.git
 docker run --rm necronomicon --help
 ```
 
-To open the website, API and MCP server at http://127.0.0.1:8787:
+To open the website on your own computer, at http://127.0.0.1:8787:
 
 ```sh
 docker run --rm --init -p 127.0.0.1:8787:8787 necronomicon serve --remote --bind-all
@@ -79,7 +79,7 @@ Download the newest build for your computer. It needs nothing else installed. A 
 ```sh
 curl -fL https://github.com/sxnzs/necronomicon/releases/latest/download/necronomicon-linux-x86_64.tar.gz | tar -xz
 cd necronomicon-linux-x86_64
-./necronomicon serve --remote   # website, API and MCP at http://127.0.0.1:8787
+./necronomicon serve --remote   # website and MCP at http://127.0.0.1:8787
 ```
 
 On Windows, in PowerShell:
@@ -134,7 +134,7 @@ cp -r site _site && ./out/necronomicon site --out _site
 # Run stdio MCP server for agents
 ./out/necronomicon mcp
 
-# Serve the website, JSON API and MCP at http://127.0.0.1:8787
+# Serve the website and MCP at http://127.0.0.1:8787
 ./out/necronomicon serve --remote
 ```
 
@@ -158,6 +158,8 @@ Each sync adds and refreshes up to `--limit` repositories (default 25), so the c
 - `PORT`: Port for `serve` when `--port` is not given (default 8787).
 - `NECRONOMICON_DISCORD_CHANNEL`: Discord channel IDs to poll instead, separated by commas.
 
+<!-- Hidden until the API is hosted. See issue #7, which turns on API_IS_PUBLIC in core/api.blood.
+
 ## Public API
 
 Every library and project is published as JSON. No key is needed. The [API page](https://sxnzs.github.io/necronomicon/api/) lists the addresses, and [`openapi.json`](https://sxnzs.github.io/necronomicon/openapi.json) (OpenAPI 3.2.1) describes every field.
@@ -172,7 +174,11 @@ All of this is plain files on GitHub Pages, rewritten every six hours, so no ser
 
 `necronomicon serve` is optional. It answers the same addresses on your own computer, and adds `/api/v1/search`, `/api/v1/compare` and MCP over HTTP at `/mcp`. It reads local data, or the published index with `--remote`, and never shows Discord authors or message text. To open it to others with `--bind-all`, put it behind a proxy that handles HTTPS and rate limits, because it has neither.
 
+-->
+
 ## MCP Integration
+
+The [setup page](https://sxnzs.github.io/necronomicon/api/) has these steps for every system.
 
 [Install Necronomicon](#install), then add it to your agent, which starts it by itself. It reads the published index, so there is nothing to sync.
 

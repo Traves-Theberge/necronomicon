@@ -3,6 +3,9 @@ namespace core
 
 /// Where the public website and its JSON files are published, without a trailing slash.
 pub const PUBLISHED_URL: str = "https://sxnzs.github.io/necronomicon"
+/// Set this to true once a server hosts the API (#7). Until then the website only explains MCP, and publishes no
+/// `openapi.json` or `/api/v1` files. `necronomicon serve` answers them either way.
+pub const API_IS_PUBLIC: bool = false
 /// The Blood version this project builds with, as in the workflows.
 pub const BLOOD_VERSION: str = "0.0.21"
 

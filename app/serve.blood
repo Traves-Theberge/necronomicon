@@ -130,7 +130,7 @@ priv fn asset_reply(cfg: ServeConfig, path: str) -> Option<Reply> needs { std.sy
 pub fn answer_get(cfg: ServeConfig, path: str, query: str) -> Reply needs { std.sys.Fs } {
     let rel = path[1..path.len()]
     if rel == "api" { return Reply { status: 308, content_type: "text/plain", body: [], location: "${cfg.base_url}/api/" } }
-    if rel == "api/" { return text_reply(200, "text/html; charset=utf-8", core.render_api_page(cfg.index.state, cfg.base_url, true)) }
+    if rel == "api/" { return text_reply(200, "text/html; charset=utf-8", core.render_docs_page(cfg.index.state, cfg.base_url, true)) }
     if rel == "openapi.json" { return text_reply(200, "application/vnd.oai.openapi+json", core.render_openapi_json(cfg.base_url, true)) }
     if asset_reply(cfg, rel) is .Some(found) { return found }
     if !cfg.index.error.is_empty() { return problem(503, "Service Unavailable", "The index could not be loaded. Try again in a minute.") }
@@ -246,7 +246,7 @@ pub fn run_serve(move cfg: ServeConfig, port: u16, bind_all: bool) -> u8
     let (now_epoch, _) = now_epoch_and_iso()
     cfg.index.refresh(now_epoch)
     if !cfg.index.error.is_empty() { std.sys.Stdio.eprintln("warn: ${cfg.index.error}") }
-    std.sys.Stdio.eprintln("Serving ${cfg.index.state.projects.len()} projects at ${cfg.base_url} (API: /api/, MCP: /mcp)")
+    std.sys.Stdio.eprintln("Serving ${cfg.index.state.projects.len()} projects at ${cfg.base_url} (MCP: /mcp, setup: /api/)")
     let options = http.ServeOptions {
         addr: if bind_all { ANY_ADDRESS } else { http.LOOPBACK },
         config: http.Config { max_body: MAX_REQUEST_BYTES },

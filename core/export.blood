@@ -157,10 +157,14 @@ pub fn render_agent_skill_md() -> str {
     out.push("## Categories\n\n")
     for c in Category.all() { out.push("- `${c.slug()}`: ${c.title()}\n") }
     out.push("\n## Without MCP\n\n")
-    out.push("The same data is published as JSON. No key is needed, and `$PUBLISHED_URL/openapi.json` describes every address.\n\n")
-    out.push("- `$PUBLISHED_URL/api/v1/words/json.json`: the 25 projects closest to one word, here `json`. Start here. Keep those whose `category` is `charms` for libraries. Status 404 means no project has the word, so try another.\n")
-    out.push("- `$PUBLISHED_URL/api/v1/libraries.json`: every library, best ranked first.\n")
-    out.push("- `$PUBLISHED_URL/api/v1/projects/{id}.json`: the full record for an `id` from a list.\n\n")
+    if API_IS_PUBLIC {
+        out.push("The same data is published as JSON. No key is needed, and `$PUBLISHED_URL/openapi.json` describes every address.\n\n")
+        out.push("- `$PUBLISHED_URL/api/v1/words/json.json`: the 25 projects closest to one word, here `json`. Start here. Keep those whose `category` is `charms` for libraries. Status 404 means no project has the word, so try another.\n")
+        out.push("- `$PUBLISHED_URL/api/v1/libraries.json`: every library, best ranked first.\n")
+        out.push("- `$PUBLISHED_URL/api/v1/projects/{id}.json`: the full record for an `id` from a list.\n\n")
+    } else {
+        out.push("`$PUBLISHED_URL/grimoire.json` is the whole index in one file. No key is needed. It is over a megabyte, so download it once and search it with a program rather than reading it. Each entry in `projects` has `full_name`, `description`, `topics`, `category` (`charms` for libraries), `stars`, `license` and `html_url`, best ranked first.\n\n")
+    }
     out.push("The command-line tool answers too: `necronomicon search WORD --category charms`, `necronomicon inspect owner/repo`, `necronomicon share`. It reads local data, so run `necronomicon sync` first.\n\n")
     out.push("To connect over MCP, add `necronomicon mcp --remote` as a stdio server. It reads the published index, so there is nothing to sync. ${if RELEASE_IS_OUT { "Downloads for Linux, Mac and Windows are at $DOWNLOADS_URL, or run `docker run -i --rm $DOCKER_IMAGE`." } else { "The steps to install it, with or without Docker, are at $PUBLISHED_URL/api/#install." }}\n")
     out

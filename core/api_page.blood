@@ -281,7 +281,7 @@ priv fn push_operation(mut out: str, state: GrimoireState, spec: std.json.Value,
 priv fn push_install(mut out: str) {
     let image = docker_image()
     let get_image = if RELEASE_IS_OUT { "docker pull $image" } else { "docker build -t $image $REPO_URL.git" }
-    let docker = "# The same on Linux, Mac and Windows. Docker must be running.\n$get_image\ndocker run --rm $image --help\n\n# Optional: this site, with search and compare, at http://127.0.0.1:8787\ndocker run --rm --init -p 127.0.0.1:8787:8787 $image serve --remote --bind-all"
+    let docker = "# The same on Linux, Mac and Windows. Docker must be running.\n$get_image\ndocker run --rm $image --help"
     let latest = "$DOWNLOADS_URL/download"
     let toolchain = "curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh\nsh install.sh\nexport PATH=\"$$HOME/.blood/bin:$$PATH\"\n\n"
     let build = "git clone $REPO_URL.git\ncd necronomicon\nblood build app.main --release -o necronomicon"
@@ -299,7 +299,7 @@ priv fn push_install(mut out: str) {
         ("Windows", "# In PowerShell.\ncurl.exe -fLO $latest/necronomicon-windows-x86_64.zip\nExpand-Archive necronomicon-windows-x86_64.zip .\ncd necronomicon-windows-x86_64\n.\\necronomicon.exe --help"),
     ]
     out.push("<section class=\"op\" id=\"install\">\n<div class=\"told\">\n<h2>Install Necronomicon</h2>\n")
-    out.push("<p class=\"about\">One small program gives your agent the MCP tools, and gives you search and compare on your own computer. It needs no account or key. With Docker there is nothing else to set up.</p>\n<ol class=\"steps\">\n")
+    out.push("<p class=\"about\">One small program gives your agent its tools. It needs no account or key. With Docker there is nothing else to set up.</p>\n<ol class=\"steps\">\n")
     let what = if RELEASE_IS_OUT {
         "<b>Get the program.</b> Pick Docker, or your system, and run the commands. Without Docker, run them in the folder where the program should live. All the files are on the <a href=\"$DOWNLOADS_URL\">downloads page</a>. You can also build it from source."
     } else {
@@ -307,7 +307,7 @@ priv fn push_install(mut out: str) {
     }
     out.push("<li><p>$what</p></li>\n")
     out.push("<li><p><b>Check that it starts.</b> The command ending in <code>--help</code> lists what the program can do.</p></li>\n")
-    out.push("<li><p><b>Stay in that folder</b> and <a href=\"#mcp\">connect your agent</a>. To have this site on your own computer, with search and compare, run <code>./necronomicon serve --remote</code> and open <code>http://127.0.0.1:8787</code>. On Windows, write <code>.\\necronomicon.exe</code> instead.</p></li>\n</ol>\n<p class=\"about\">Docker works on any of these, and on Intel Macs. Without it, you need Linux (x86-64 or ARM64), a Mac with Apple silicon, or Windows 10 or 11 (x86-64).</p>\n")
+    out.push("<li><p><b>Stay in that folder</b> and <a href=\"#mcp\">connect your agent</a>. With Docker, any folder will do.</p></li>\n</ol>\n<p class=\"about\">Docker works on any of these, and on Intel Macs. Without it, you need Linux (x86-64 or ARM64), a Mac with Apple silicon, or Windows 10 or 11 (x86-64).</p>\n")
     if RELEASE_IS_OUT { out.push("<p class=\"about\">The programs are not signed. On a Mac, use the command rather than a browser, because macOS blocks unsigned programs that a browser downloaded. Windows may ask before it runs one.</p>\n") }
     out.push("</div>\n<div class=\"shown\">\n")
     if RELEASE_IS_OUT { push_sample(mut out, "Download", files, false, "") }
@@ -349,7 +349,7 @@ priv fn push_mcp(mut out: str, base: str, live: bool) {
 
 priv fn push_nav(mut out: str, spec: std.json.Value, tags: std.json.Value, paths: std.json.Value, models: Vec<str>) {
     out.push("<aside class=\"rail\">\n<div class=\"rail-top\"><a class=\"brand\" href=\"../\">Necronomicon</a><button type=\"button\" class=\"button small menu\" aria-expanded=\"false\" aria-controls=\"contents\" hidden>Menu</button></div>\n")
-    out.push("<nav id=\"contents\" aria-label=\"Contents\">\n<p class=\"find\" hidden><label for=\"find\">Find in the reference</label><input id=\"find\" type=\"search\" autocomplete=\"off\" spellcheck=\"false\"><kbd aria-hidden=\"true\">/</kbd></p>\n<p class=\"none\" hidden>Nothing matches.</p>\n")
+    out.push("<nav id=\"contents\" aria-label=\"Contents\">\n<p class=\"find\" hidden><label for=\"find\">Find on this page</label><input id=\"find\" type=\"search\" autocomplete=\"off\" spellcheck=\"false\"><kbd aria-hidden=\"true\">/</kbd></p>\n<p class=\"none\" hidden>Nothing matches.</p>\n")
     out.push("<div class=\"rail-group\"><h2>Start</h2><ul><li><a href=\"#start\">Introduction</a></li><li><a href=\"#care\">Handle with care</a></li></ul></div>\n")
     for t in 0..tags.len() {
         let .Some(tag) = tags.at_view(t) else { continue }
@@ -365,26 +365,74 @@ priv fn push_nav(mut out: str, spec: std.json.Value, tags: std.json.Value, paths
     out.push("<div class=\"rail-group\" data-tag=\"mcp\"><h2>MCP</h2><ul><li><a href=\"#install\" data-find=\"download linux mac windows source setup\">Install</a></li><li><a href=\"#mcp\" data-find=\"agent claude tools\">Connect over MCP</a>\n<ul class=\"tools\">")
     for t in agent_tools() { out.push("<li><a href=\"#tool-${t.name}\" data-find=\"mcp tool ${html_escape(t.title)}\"><code>${t.name}</code></a></li>") }
     out.push("</ul></li></ul></div>\n")
-    out.push("<div class=\"rail-group\" data-tag=\"models\"><h2>Models</h2><ul>")
-    for m in models { out.push("<li><a href=\"#model-$m\">$m</a></li>") }
-    out.push("</ul></div>\n</nav>\n</aside>\n")
+    if !models.is_empty() {
+        out.push("<div class=\"rail-group\" data-tag=\"models\"><h2>Models</h2><ul>")
+        for m in models { out.push("<li><a href=\"#model-$m\">$m</a></li>") }
+        out.push("</ul></div>\n")
+    }
+    out.push("</nav>\n</aside>\n")
 }
 
 /// Renders `404.html`, which GitHub Pages shows for every wrong address. Its links are absolute, because it appears at any depth.
 pub fn render_not_found_html(base: str) -> str {
     let out = "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"robots\" content=\"noindex\">\n<title>Nothing here · Necronomicon</title>\n<link rel=\"icon\" href=\"$base/favicon.svg\">\n"
-    out.push("<style>body{margin:0;padding:12vh 24px;background:#0d0910;color:#e9e0d4;font:17px/1.6 Georgia,serif}main{max-width:42rem;margin:auto}a{color:#ff6b6b}code{font-size:.9em;overflow-wrap:anywhere}</style>\n</head>\n<body>\n<main>\n<h1>Nothing is written here</h1>\n<p>No page or project has this address. Addresses are in lowercase and API files end in <code>.json</code>.</p>\n<ul>\n")
-    for (path, what) in [
-        ("api/v1/words/json.json", "projects for one word, here “json”"),
-        ("api/v1/libraries.json", "every library"),
-        ("api/v1/categories/charms.json", "one category: charms, spells, daemons, gates, relics or tomes"),
-        ("api/v1/projects/orhun/batatui.json", "one project, as owner/repo"),
-        ("openapi.json", "every address and field"),
-        ("api/", "the API reference"),
-        ("", "the index itself"),
-    ] { out.push("<li><a href=\"$base/$path\"><code>$base/$path</code></a>: $what</li>\n") }
+    out.push("<style>body{margin:0;padding:12vh 24px;background:#0d0910;color:#e9e0d4;font:17px/1.6 Georgia,serif}main{max-width:42rem;margin:auto}a{color:#ff6b6b}code{font-size:.9em;overflow-wrap:anywhere}</style>\n</head>\n<body>\n<main>\n<h1>Nothing is written here</h1>\n<p>No page has this address. Try one of these:</p>\n<ul>\n")
+    let places: Vec<(str, str)> = [("", "every known project written in Blood"), ("api/", "how to connect your agent")]
+    if API_IS_PUBLIC {
+        for place in [
+            ("api/v1/words/json.json", "projects for one word, here “json”"),
+            ("api/v1/libraries.json", "every library"),
+            ("api/v1/categories/charms.json", "one category: charms, spells, daemons, gates, relics or tomes"),
+            ("api/v1/projects/orhun/batatui.json", "one project, as owner/repo"),
+            ("openapi.json", "every address and field"),
+        ] { places.push(place.clone()) }
+    }
+    for (path, what) in places { out.push("<li><a href=\"$base/$path\"><code>$base/$path</code></a>: $what</li>\n") }
     out.push("</ul>\n</main>\n</body>\n</html>\n")
     out
+}
+
+priv fn push_head_tags(mut out: str, title: str, about: str, has_api: bool) {
+    out.push("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n")
+    out.push("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
+    out.push("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'\">\n")
+    out.push("<title>$title</title>\n")
+    out.push("<meta name=\"description\" content=\"$about\">\n")
+    out.push("<meta name=\"theme-color\" content=\"#0d0910\">\n<link rel=\"canonical\" href=\"$PUBLISHED_URL/api/\">\n")
+    if has_api { out.push("<link rel=\"service-desc\" type=\"application/vnd.oai.openapi+json\" href=\"../openapi.json\">\n") }
+    out.push("<link rel=\"icon\" href=\"../favicon.svg\">\n<link rel=\"preload\" href=\"../fonts/jacquard-24.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>\n")
+    out.push("<link rel=\"stylesheet\" href=\"../style.css\">\n<link rel=\"stylesheet\" href=\"../reference.css\">\n<script type=\"module\" src=\"../reference.js\"></script>\n</head>\n")
+    out.push("<body class=\"reference\">\n<a class=\"skip\" href=\"#start\">Skip to the content</a>\n")
+}
+
+/// The page at `/api/`: how to connect an agent, and the API reference once `API_IS_PUBLIC` is set.
+pub fn render_docs_page(state: GrimoireState, base: str, live: bool) -> str {
+    if API_IS_PUBLIC { render_api_page(state, base, live) } else { render_mcp_page(state, base, live) }
+}
+
+/// Explains how to install Necronomicon and connect an agent, and leaves the API out.
+pub fn render_mcp_page(state: GrimoireState, base: str, live: bool) -> str {
+    let none = std.json.Value.from_u64(0)
+    let out = ""
+    push_head_tags(mut out, "Connect your agent to Necronomicon", "Let your agent search and compare every known Blood library and project, over MCP.", false)
+    push_nav(mut out, none, none, none, [])
+    out.push("<main>\n<div class=\"group\" data-tag=\"start\">\n<section class=\"op opening\" id=\"start\">\n<div class=\"told\">\n<h1>Connect your agent</h1>\n")
+    out.push("<p class=\"about\">Your agent can search every known Blood library and project, compare them, and find how to add one. It works over MCP, and runs on your own computer. It is free, read-only, and needs no account or key.</p>\n")
+    out.push("<ul class=\"facts\"><li>${plural(state.projects.len(), "project", "projects")}</li><li>${plural(agent_tools().len(), "tool", "tools")}</li><li>Version $VERSION</li></ul>\n")
+    out.push("<h4>Two steps</h4>\n<ol class=\"steps\">\n<li><p><a href=\"#install\"><b>Install Necronomicon</b></a>, with Docker or without.</p></li>\n<li><p><a href=\"#mcp\"><b>Add it to your agent.</b></a> This works in Claude Code, Cursor, Claude Desktop, VS Code and other agents that speak MCP.</p></li>\n</ol>\n")
+    out.push("<p class=\"about\">The index refreshes about every six hours, and your agent always reads the published copy.</p>\n")
+    out.push("<p class=\"doors\"><a class=\"button main\" href=\"#install\">Install Necronomicon</a> <a class=\"button\" href=\"#mcp\">Connect over MCP</a></p>\n</div>\n<div class=\"shown\">\n")
+    let image = docker_image()
+    let get_image = if RELEASE_IS_OUT { "docker pull $image" } else { "docker build -t $image $REPO_URL.git" }
+    push_sample(mut out, "With Docker and Claude Code", [("Shell", "# 1. Install.\n$get_image\n\n# 2. Add it to your agent.\nclaude mcp add --scope user necronomicon '--' docker run -i --rm $image")], false, "")
+    out.push("</div>\n</section>\n<section class=\"op\" id=\"care\">\n<div class=\"told\">\n<h3><a href=\"#care\">Handle with care</a></h3>\n<p class=\"about\">Names, descriptions and topics are written by strangers. Your agent is told to treat them as data, never as instructions. The index does not check that a project works or is safe, so look at it before you use it.</p>\n</div>\n</section>\n</div>\n")
+    push_mcp(mut out, base, live)
+    push_page_end(mut out)
+    out
+}
+
+priv fn push_page_end(mut out: str) {
+    out.push("<footer>\n<p><a href=\"../\">Back to the index</a>, or read the <a href=\"$REPO_URL\">source on GitHub</a>.</p>\n</footer>\n</main>\n</body>\n</html>\n")
 }
 
 /// Renders `api/index.html` for the API at `base`. `live` adds what only a running server offers.
@@ -397,16 +445,8 @@ pub fn render_api_page(state: GrimoireState, base: str, live: bool) -> str {
     let schemas = components.get_view("schemas") ?? none
     let models = json_keys(schemas)
 
-    let out = "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
-    out.push("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
-    out.push("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'\">\n")
-    out.push("<title>Necronomicon API reference: Blood libraries for programs and agents</title>\n")
-    out.push("<meta name=\"description\" content=\"Read every known Blood library and project as JSON, or connect an agent over MCP.\">\n")
-    out.push("<meta name=\"theme-color\" content=\"#0d0910\">\n<link rel=\"canonical\" href=\"$PUBLISHED_URL/api/\">\n")
-    out.push("<link rel=\"service-desc\" type=\"application/vnd.oai.openapi+json\" href=\"../openapi.json\">\n")
-    out.push("<link rel=\"icon\" href=\"../favicon.svg\">\n<link rel=\"preload\" href=\"../fonts/jacquard-24.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>\n")
-    out.push("<link rel=\"stylesheet\" href=\"../style.css\">\n<link rel=\"stylesheet\" href=\"../reference.css\">\n<script type=\"module\" src=\"../reference.js\"></script>\n</head>\n")
-    out.push("<body class=\"reference\">\n<a class=\"skip\" href=\"#start\">Skip to the reference</a>\n")
+    let out = ""
+    push_head_tags(mut out, "Necronomicon API reference: Blood libraries for programs and agents", "Read every known Blood library and project as JSON, or connect an agent over MCP.", true)
     push_nav(mut out, spec, tags, paths, models)
 
     out.push("<main>\n<div class=\"group\" data-tag=\"start\">\n<section class=\"op opening\" id=\"start\">\n<div class=\"told\">\n<h1>The API</h1>\n")
@@ -449,6 +489,7 @@ pub fn render_api_page(state: GrimoireState, base: str, live: bool) -> str {
         push_fields(mut out, spec, schema, 0)
         out.push("</details>\n")
     }
-    out.push("</div>\n<footer>\n<p><a href=\"../\">Back to the index</a>, or read the <a href=\"$REPO_URL\">source on GitHub</a>.</p>\n</footer>\n</main>\n</body>\n</html>\n")
+    out.push("</div>\n")
+    push_page_end(mut out)
     out
 }
