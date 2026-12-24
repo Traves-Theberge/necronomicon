@@ -23,7 +23,7 @@ pub fn Category.parse(s: str) -> Option<Category> {
     match ascii_lower(std.text.trim(s)) {
         "daemons" | "daemon" | "demons" | "demon" | "entities" | "outer" => .Some(.Daemons),
         "spells" | "spell" | "incantations" | "incantation" | "cli" => .Some(.Spells),
-        "charms" | "charm" | "seals" | "seal" | "wards" | "ward" | "libs" | "lib" => .Some(.Charms),
+        "charms" | "charm" | "seals" | "seal" | "wards" | "ward" | "libs" | "lib" | "libraries" | "library" => .Some(.Charms),
         "gates" | "gate" | "portals" | "portal" | "thresholds" | "ui" | "net" => .Some(.Gates),
         "relics" | "relic" | "artifacts" | "artifact" | "instruments" | "compilers" => .Some(.Relics),
         "tomes" | "tome" | "lore" | "chronicles" | "docs" | "guides" => .Some(.Tomes),

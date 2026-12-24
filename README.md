@@ -68,6 +68,9 @@ cp -r site _site && ./out/necronomicon site --out _site
 
 # Run stdio MCP server for agents
 ./out/necronomicon mcp
+
+# Serve the website, JSON API and MCP at http://127.0.0.1:8787
+./out/necronomicon serve --remote
 ```
 
 Each sync adds and refreshes up to `--limit` repositories (default 25), so the catalog fills in over several runs. Raise the limit to load more at once.
@@ -87,17 +90,41 @@ Each sync adds and refreshes up to `--limit` repositories (default 25), so the c
 - `GITHUB_TOKEN` (or `GH_TOKEN`): GitHub token for higher rate limits and `search/code` counts.
 - `DISCORD_BOT_TOKEN`: Optional Discord Bot token for live polling. The website's workflow reads it from a repository secret of the same name.
 - `NECRONOMICON_HOME`: Override data directory (default `~/.local/share/necronomicon`).
+- `PORT`: Port for `serve` when `--port` is not given (default 8787).
 - `NECRONOMICON_DISCORD_CHANNEL`: Discord channel IDs to poll instead, separated by commas.
+
+## Public API
+
+Every library and project is published as JSON. No key is needed. The [API page](https://sxnzs.github.io/necronomicon/api/) lists the addresses, and [`openapi.json`](https://sxnzs.github.io/necronomicon/openapi.json) (OpenAPI 3.2.1) describes every field.
+
+```sh
+curl https://sxnzs.github.io/necronomicon/api/v1/libraries.json
+curl https://sxnzs.github.io/necronomicon/api/v1/projects/orhun/batatui.json
+```
+
+`necronomicon serve` answers the same addresses, and adds `/api/v1/search` and MCP over HTTP at `/mcp`. It reads local data, or the published index with `--remote`, and never shows Discord authors or message text.
+
+To host it, put it behind a proxy that handles HTTPS and rate limits. It has neither.
+
+```sh
+./out/necronomicon serve --remote --bind-all --port 8787 --public-url https://api.example.com
+```
 
 ## MCP Integration
 
-Run `sync` once first, then add the binary as a stdio MCP server. For Claude Code:
+Add the binary as a stdio MCP server. `--remote` reads the published index, so there is nothing to sync. For Claude Code:
 
 ```sh
-claude mcp add necronomicon -- "$PWD/out/necronomicon" mcp
+claude mcp add necronomicon -- "$PWD/out/necronomicon" mcp --remote
 ```
 
-Other clients (Pi, OpenCode, Antigravity) take the same command and the `mcp` argument.
+Leave out `--remote` to use your own data, after running `sync` once. To connect to a running `necronomicon serve` instead:
+
+```sh
+claude mcp add --transport http necronomicon http://127.0.0.1:8787/mcp
+```
+
+Other clients (Pi, OpenCode, Antigravity) take the same command and arguments. The server speaks MCP 2026-07-28, 2025-11-25 and 2025-06-18.
 
 Exposed tools:
 

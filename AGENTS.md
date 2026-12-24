@@ -6,6 +6,8 @@
 - `app` holds CLI, atomic filesystem persistence (`std.sys.Fs`), and stdio MCP server (`std.sys.Stdio`).
 - Offline tests use `http.Client.Stub`, `std.sys.MemFs`, and `std.sys.Stdio.Capture`.
 - `core/site.blood` renders the website; `site/` holds only its styles, fonts and scripts (`scene.js` paints the hero with WebGL2, `swarm.js` moves the insects and handles input). Escape all third-party text with `html_escape`, and keep Discord authors and message text out of public files.
+- `core/api.blood` renders every public JSON document for both the published site and `necronomicon serve`. When a field changes, change `core/openapi.blood` with it; `core/api_tests.blood` fails if they differ. Within `/api/v1`, only add fields.
+- `app/serve.blood` answers only from `core.public_state`, never from raw local state.
 - Never log or embed API tokens in errors or outputs.
 - Verify with:
   - `blood check`

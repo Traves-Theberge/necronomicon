@@ -176,6 +176,18 @@ td { padding: 0.45rem 0; border-top: 1px solid var(--iron); }
 footer { --ground: var(--clot); margin-top: clamp(4rem, 8vw, 7rem); padding: 2rem var(--gutter) 3rem; background: var(--clot); color: var(--quiet); }
 footer p { max-width: 42em; margin: 0 0 0.6rem; }
 
+/* The API page: plain reading, with code on dark plates. */
+.manual main { padding: clamp(1.5rem, 5vh, 3.5rem) var(--gutter) 0; }
+.manual h1 { font-size: clamp(3.5rem, 11vw, 9rem); }
+.manual header p:first-child { margin: 0 0 1.5rem; }
+.manual section { padding-top: clamp(2.5rem, 6vw, 4.5rem); }
+.manual table { max-width: 62rem; }
+.manual td { vertical-align: top; }
+.manual td:first-child { padding-right: 2rem; }
+.manual code { font: 0.95rem/1.6 ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.manual pre { max-width: 62rem; margin: 1.25rem 0 0; padding: 1rem 1.25rem; overflow-x: auto; background: var(--clot); border: 1px solid var(--iron); }
+.manual pre code { overflow-wrap: normal; }
+
 @media (max-width: 52rem) {
   .chapters { grid-template-columns: repeat(2, 1fr); gap: 0.75rem 1.25rem; }
   .nest { height: 14.5rem; }
@@ -183,6 +195,9 @@ footer p { max-width: 42em; margin: 0 0 0.6rem; }
   .plate, .plate:nth-child(n) { grid-column: 1 / -1; }
 }
 @media (max-width: 36rem) {
+  .manual td, .manual th { display: block; padding-right: 0; }
+  .manual td + td { border-top: 0; padding-top: 0; }
+  .manual thead { display: none; }
   .tile:first-child { grid-column: auto; grid-row: auto; }
   .chapter-head { flex-direction: column; align-items: flex-start; }
 }
