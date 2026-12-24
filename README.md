@@ -84,7 +84,7 @@ The address keeps the search, view and page, so you can share it: `?view=list&q=
 
 ## Reading the Numbers
 
-- **Blood vs. regular languages** compares repositories tagged `topic:blood-lang` with GitHub's per-language repository counts. Untagged Blood projects are missed, so it undercounts Blood. It is a trend line, not an exact share of GitHub.
+- **Blood vs. regular languages** compares repositories tagged `topic:blood-lang` with GitHub's per-language repository counts. Untagged Blood projects are missed, so it undercounts Blood. It is a trend line, not an exact share of GitHub. On the website, the Blood vial shows the number of projects in this index instead, on the same scale as the others.
 - **The website** finds repos tagged `blood-lang`, the ones listed in `seeds.txt`, and whatever GitHub code search returns in its hosted run, which varies. Repos that only code search found must be at least 40% Blood.
 - **Blood %** is `.blood` bytes against the bytes GitHub Linguist counts for other languages in the same repository.
 - **Chapters** are assigned by keyword from the name, description and topics, so some projects land in an odd one.

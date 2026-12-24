@@ -78,12 +78,12 @@ test "specimens are stable, differ by name, and stay on the canvas" {
     }
 }
 
-test "vials are filled to scale, with Blood's single drop in the middle" {
+test "vials are filled to scale, and Blood's fills with the index" {
     let langs: Vec<LanguageCensusEntry> = [
         LanguageCensusEntry { language: "Half", repo_count: 500_000 },
         LanguageCensusEntry { language: "<b>Full", repo_count: 1_000_000 },
     ]
-    let state = GrimoireState { projects: [] }
+    let state = GrimoireState { projects: [Project.candidate("a", "one", "manual", 1), Project.candidate("a", "two", "manual", 1)] }
     state.latest_share = .Some(compute_share_snapshot([], 198, 0, 0, langs, 1_700_000_000, "", false, ""))
     let html = render_site_html(state)
     assert html.contains("cy=\"62.0\"") && html.contains("cy=\"121.5\"")
@@ -92,4 +92,10 @@ test "vials are filled to scale, with Blood's single drop in the middle" {
     let ours = std.text.find(html, "class=\"ours\"")?
     let half = std.text.find(html, ">Half<")?
     assert full < ours && ours < half
+    // Blood counts the projects in the index, not the repositories GitHub has tagged.
+    assert html.contains("<b>Blood</b> <span class=\"count\">2</span>") && !html.contains("198")
+    // Two projects against a million only wet the glass. The vial fills as the index grows.
+    assert html.contains("cy=\"179.0\"")
+    state.latest_share = .Some(compute_share_snapshot([], 198, 0, 0, [LanguageCensusEntry { language: "Small", repo_count: 4 }], 1_700_000_000, "", false, ""))
+    assert render_site_html(state).contains("cy=\"121.5\"")
 }

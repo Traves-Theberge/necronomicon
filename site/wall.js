@@ -18,8 +18,13 @@ for (const img of wall.querySelectorAll("img")) {
   if (img.complete && img.currentSrc && !img.naturalWidth) drop(); else img.addEventListener("error", drop);
 }
 new MutationObserver(mark).observe(wall, { childList: true });
-// A banner much wider than its frame is shown whole, not cropped.
+// A banner much wider than its frame is shown whole, not cropped. The insect behind a picture goes once
+// it loads, or it would show through a transparent one; the still that replaces moving pictures needs it.
 for (const img of wall.querySelectorAll("img")) {
-  const fit = () => { if (img.naturalWidth > img.naturalHeight * 2.7) img.closest(".picture").classList.add("whole"); };
+  const fit = () => {
+    const frame = img.closest(".picture");
+    if (img.naturalWidth > img.naturalHeight * 2.7) frame.classList.add("whole");
+    if (img.naturalWidth && !img.currentSrc.endsWith("/still.svg")) frame.querySelector("svg")?.remove();
+  };
   if (img.complete) fit(); else img.addEventListener("load", fit, { once: true });
 }
