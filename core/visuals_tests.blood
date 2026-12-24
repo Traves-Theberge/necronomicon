@@ -77,3 +77,19 @@ test "specimens are stable, differ by name, and stay on the canvas" {
         assert !svg.contains("M-") && !svg.contains("M32 ") && !svg.contains("M33 ")
     }
 }
+
+test "vials are filled to scale, with Blood's single drop in the middle" {
+    let langs: Vec<LanguageCensusEntry> = [
+        LanguageCensusEntry { language: "Half", repo_count: 500_000 },
+        LanguageCensusEntry { language: "<b>Full", repo_count: 1_000_000 },
+    ]
+    let state = GrimoireState { projects: [] }
+    state.latest_share = .Some(compute_share_snapshot([], 198, 0, 0, langs, 1_700_000_000, "", false, ""))
+    let html = render_site_html(state)
+    assert html.contains("cy=\"62.0\"") && html.contains("cy=\"121.5\"")
+    assert html.contains("&lt;b&gt;Full") && !html.contains("<b><b>Full")
+    let full = std.text.find(html, "Full")?
+    let ours = std.text.find(html, "class=\"ours\"")?
+    let half = std.text.find(html, ">Half<")?
+    assert full < ours && ours < half
+}

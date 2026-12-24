@@ -1,15 +1,17 @@
 // The card beside a book under the pointer: the project's GitHub cover, its description and its numbers.
 import { highlight } from "./search.js";
 
-const COVERS = "https://opengraph.githubassets.com";
 const REST = 60_000; // GitHub limits how many covers one visitor may load, so a refusal earns it a pause.
+
+/** The cover GitHub draws for a repository. The day of the last push is part of the address, so a cached one renews with the project. */
+export const coverOf = (tile) => `https://opengraph.githubassets.com/${tile.dataset.pushed.slice(0, 10) || 1}/${tile.dataset.name}`;
 
 /** `find` gives the project for a spine, and `matched` the words the search found. */
 export function createCard(shelves, find, matched) {
   const card = document.createElement("div");
   card.id = "card";
   card.hidden = true;
-  // Everything here is also in the chapters below, where screen readers and keyboards reach it.
+  // Everything here is also on the cards of the other views, where screen readers reach it.
   card.setAttribute("aria-hidden", "true");
   document.body.append(card);
   const make = (tag, className, ...content) => { const el = document.createElement(tag); el.className = className; el.append(...content); return el; };
@@ -24,11 +26,10 @@ export function createCard(shelves, find, matched) {
       img.onerror = () => fallback?.();
       img.src = src;
     };
-    const own = book.tile.querySelector(".picture img")?.src;
+    const own = book.tile.querySelector(".picture:not(.cover) img")?.src;
     const useOwn = () => { if (own && current === book) show(own); };
     if (Date.now() < resumeAt) { useOwn(); return; }
-    // The day of the last push is part of the address, so a cached cover renews with the project.
-    show(`${COVERS}/${book.pushed.slice(0, 10) || 1}/${book.tile.dataset.name}`, () => { resumeAt = Date.now() + REST; useOwn(); });
+    show(coverOf(book.tile), () => { resumeAt = Date.now() + REST; useOwn(); });
   }
 
   function place(spine) {
@@ -87,8 +88,17 @@ export function createCard(shelves, find, matched) {
     e.preventDefault();
     show(spine, true);
   });
+  // The keyboard brings the card too, once the shelf has scrolled to the book.
+  let keyed = 0;
+  const follow = () => {
+    const on = document.activeElement;
+    clearTimeout(keyed);
+    if (shelves.contains(on) && on.matches(":focus-visible")) keyed = setTimeout(show, 160, on.closest(".book"), false);
+  };
+  shelves.addEventListener("focusin", follow);
+  shelves.addEventListener("focusout", () => { clearTimeout(keyed); hide(); });
   document.addEventListener("click", (e) => { if (current && !shelves.contains(e.target)) hide(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
-  addEventListener("scroll", hide, { passive: true });
+  addEventListener("scroll", () => { hide(); follow(); }, { passive: true });
   return { hide };
 }

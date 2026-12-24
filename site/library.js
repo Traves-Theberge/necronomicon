@@ -1,5 +1,6 @@
 // The library: finds projects as you type, and moves the books that match together.
 import { createCard } from "./card.js";
+import { createPages, mount } from "./pages.js";
 import { createIndex } from "./search.js";
 
 const library = document.getElementById("library");
@@ -7,9 +8,10 @@ const shelves = library.querySelector(".shelves");
 const finder = library.querySelector(".finder");
 const box = document.getElementById("q");
 const scopes = document.getElementById("scope"), orders = document.getElementById("order");
-const status = document.getElementById("found"), pictures = finder.querySelector(".next"), clearer = finder.querySelector(".clear");
+const status = document.getElementById("found"), clearer = finder.querySelector(".clear");
 const none = document.getElementById("no-match");
 const chapters = [...document.querySelectorAll(".chapter")];
+const index = document.getElementById("index"), list = document.getElementById("list");
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const GLIDE = { duration: 420, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" };
 
@@ -22,9 +24,18 @@ const books = [...document.querySelectorAll(".tile")].map((tile) => ({
   stars: Number(tile.dataset.stars), pushed: tile.dataset.pushed,
 }));
 const search = createIndex(books);
+for (const b of books) mount(b.tile);
+// A shared link brings its search and its pages along.
+const asked = new URLSearchParams(location.search);
+// The chapters and the list pass the same cards between them, so only the open view is laid out.
+const titleOf = (c) => c.querySelector("h2").textContent;
+const pages = new Map(chapters.filter((c) => c.querySelector(".tiles")).map((c) => [c.id, createPages(c, { size: 8, title: titleOf(c), start: asked.get(c.id), turned: remember })]));
+const ledger = createPages(list, { size: 14, title: "the list", start: asked.get("page"), turned: remember });
 const placards = [...shelves.querySelectorAll(".placard")];
 // Equal books keep the order the search gave them.
 const ORDERS = { love: (a, b) => b.love - a.love, new: (a, b) => (a.pushed < b.pushed) - (a.pushed > b.pushed) };
+const views = [...finder.querySelectorAll('input[name="view"]')];
+const viewNow = () => views.find((v) => v.checked).value;
 const ribbons = [...finder.querySelectorAll('input[name="chapter"]')];
 let words = new Set();
 const bySpine = new Map(books.map((b) => [b.spine, b]));
@@ -79,18 +90,26 @@ function rearrange(change) {
   Promise.all(mine.map((a) => a.finished)).then(() => { if (gliding === mine) settleNow(); }, () => {});
 }
 
-function remember(query, scope, chapter, sort) {
-  const url = new URL(location.href);
-  for (const [key, value, usual] of [["q", query, ""], ["in", scope, "all"], ["chapter", chapter, "all"], ["sort", sort, "best"]]) {
-    if (value === usual) url.searchParams.delete(key); else url.searchParams.set(key, value);
-  }
+/** Keeps the search, the view and its pages in the address, for sharing and for the way back from a project. */
+function remember() {
+  const url = new URL(location.href), view = viewNow();
+  const set = (key, value, usual) => { if (value === usual) url.searchParams.delete(key); else url.searchParams.set(key, value); };
+  set("view", view, "library");
+  set("q", box.value.trim(), "");
+  set("in", scopes.value, "all");
+  set("chapter", ribbons.find((r) => r.checked).value, "all");
+  set("sort", orders.value, "best");
+  set("page", view === "list" ? ledger.page : 1, 1);
+  for (const [id, p] of pages) set(id, view === "chapters" ? p.page : 1, 1);
+  // The name of a chapter opens the chapters, so it leaves with them.
+  if (view !== "chapters" && chapters.some((c) => `#${c.id}` === url.hash)) url.hash = "library";
   if (url.href !== location.href) history.replaceState(history.state, "", url);
 }
 
 let last = "";
 function update() {
-  const query = box.value.trim(), scope = scopes.value, chapter = ribbons.find((r) => r.checked).value, sort = orders.value;
-  const key = JSON.stringify([query, scope, chapter, sort]);
+  const query = box.value.trim(), scope = scopes.value, chapter = ribbons.find((r) => r.checked).value, sort = orders.value, view = viewNow();
+  const key = JSON.stringify([query, scope, chapter, sort, view]);
   if (key === last) return;
   last = key;
   card.hide();
@@ -108,12 +127,22 @@ function update() {
   rearrange(() => {
     const place = new Map(shown.map((b, i) => [b, i]));
     for (const b of books) {
-      b.spine.hidden = b.tile.hidden = !place.has(b);
+      b.spine.hidden = !place.has(b);
       b.spine.style.order = run && place.has(b) ? place.get(b) : "";
     }
     for (const p of placards) p.hidden = run || (chapter !== "all" && p.dataset.chapter !== chapter);
-    shelves.hidden = !shown.length;
-    for (const c of chapters) c.hidden = filtered && !shown.some((b) => b.chapter === c.id);
+    shelves.hidden = view !== "library" || !shown.length;
+    index.hidden = view !== "chapters" || !shown.length;
+    list.hidden = view !== "list" || !shown.length;
+    if (view === "chapters") for (const c of chapters) {
+      const tiles = shown.filter((b) => b.chapter === c.id).map((b) => b.tile), tally = c.querySelector(".tally");
+      c.hidden = filtered && !tiles.length;
+      tally.textContent = tiles.length < tally.dataset.all ? `${tiles.length} of ${tally.dataset.all} projects` : tally.dataset.whole ??= tally.textContent;
+      pages.get(c.id)?.show(tiles);
+    }
+    // With nothing to match, the best of every chapter together are the most loved.
+    if (view === "list") ledger.show((run ? shown : shown.toSorted(ORDERS.love)).map((b) => b.tile));
+    walkTo(shown.find((b) => b.spine === walked) ? walked : shown[0]?.spine);
   });
 
   for (const r of ribbons) {
@@ -123,10 +152,40 @@ function update() {
   }
   none.hidden = shown.length > 0;
   clearer.hidden = !filtered;
-  pictures.hidden = !filtered || !shown.length;
   status.textContent = `${filtered ? `${shown.length} of ` : ""}${books.length} ${books.length === 1 ? "project" : "projects"}`;
-  remember(query, scope, chapter, sort);
+  remember();
 }
+
+// One book is in the tab order, and the arrow keys walk from it along the shelves.
+let walked = null;
+function walkTo(spine) {
+  walked?.firstElementChild.setAttribute("tabindex", "-1");
+  walked = spine ?? null;
+  walked?.firstElementChild.setAttribute("tabindex", "0");
+}
+shelves.addEventListener("keydown", (e) => {
+  const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity }[e.key];
+  if (!step || e.ctrlKey || e.metaKey || e.altKey || !e.target.closest(".book")) return;
+  e.preventDefault();
+  const row = [...shelves.querySelectorAll(".book:not([hidden], .leaving)")].sort((a, b) => a.style.order - b.style.order), at = row.indexOf(walked);
+  let to = Math.min(row.length - 1, Math.max(0, at + step));
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    // The nearest book on the next shelf that way.
+    const here = walked.getBoundingClientRect();
+    let level = null, best = Infinity;
+    to = at;
+    for (let i = at + step; row[i]; i += step) {
+      const r = row[i].getBoundingClientRect(), off = Math.abs(r.left + r.width / 2 - here.left - here.width / 2);
+      if (Math.abs(r.top - here.top) < 2) continue;
+      if (level !== null && Math.abs(r.top - level) > 2) break;
+      level = r.top;
+      if (off < best) { best = off; to = i; }
+    }
+  }
+  walkTo(row[to]);
+  walked.firstElementChild.focus({ preventScroll: true });
+  walked.scrollIntoView({ block: "nearest", behavior: "instant" });
+});
 
 function clear() {
   box.value = "";
@@ -135,11 +194,12 @@ function clear() {
   update();
 }
 
-// A shared link brings its search along.
-const asked = new URLSearchParams(location.search);
 box.value = asked.get("q") ?? box.value;
 for (const [name, list] of [["in", scopes], ["sort", orders]]) if ([...list.options].some((o) => o.value === asked.get(name))) list.value = asked.get(name);
 (ribbons.find((r) => r.value === asked.get("chapter")) ?? ribbons.find((r) => r.checked) ?? ribbons[0]).checked = true;
+// The name of a chapter in the address opens the chapters.
+const named = () => chapters.find((c) => `#${c.id}` === location.hash);
+(views.find((v) => v.value === (named() ? "chapters" : asked.get("view"))) ?? views[0]).checked = true;
 finder.hidden = false;
 
 let waiting = 0;
@@ -153,9 +213,17 @@ document.addEventListener("keydown", (e) => {
   box.select();
   library.scrollIntoView({ behavior: still.matches ? "auto" : "smooth" });
 });
-// A link to a chapter the search has put away brings everything back first.
+/** Opens the chapters, and brings everything back when the search has put this one away. */
+function openChapter(chapter) {
+  views.find((v) => v.value === "chapters").checked = true;
+  update();
+  if (chapter.hidden || index.hidden) clear();
+}
 document.addEventListener("click", (e) => {
   const chapter = e.target.closest?.("a[data-chapter]")?.dataset.chapter;
-  if (chapter && document.getElementById(chapter)?.hidden) clear();
+  if (chapter) openChapter(document.getElementById(chapter));
 }, true);
+addEventListener("hashchange", () => { const c = named(); if (c) { openChapter(c); c.scrollIntoView(); } });
 update();
+// The browser looked for the chapter before its view was open.
+named()?.scrollIntoView({ behavior: "instant" });
