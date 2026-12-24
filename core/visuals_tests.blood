@@ -41,6 +41,16 @@ test "site escapes third-party text and ranks by love" {
     assert !html.contains("private words")
 }
 
+test "site gives the search each full description, escaped" {
+    let p = Project.candidate("a", "wordy", "manual", 1)
+    p.description = "${"long ".repeat(40)}\"><b>tail"
+    let state = GrimoireState { projects: [p] }
+    let html = render_site_html(state)
+    assert html.contains(" data-about=\"long ") && html.contains("&quot;&gt;&lt;b&gt;tail\">")
+    assert html.contains("data-name=\"a/wordy\"><a href")
+    assert html.contains("name=\"chapter\" value=\"tomes\"")
+}
+
 test "a mostly foreign repository found by code search does not count as beloved" {
     let big = Project.candidate("big", "app", "github-code", 1)
     big.stars = 11_000

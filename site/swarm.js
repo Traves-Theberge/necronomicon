@@ -64,22 +64,6 @@ for (const img of document.querySelectorAll(".picture img")) {
   if (img.complete && img.currentSrc && !img.naturalWidth) replace(); else img.addEventListener("error", replace);
 }
 
-// Search
-const box = document.getElementById("q");
-box.parentElement.hidden = false;
-const none = document.getElementById("no-match");
-box.addEventListener("input", () => {
-  const words = box.value.toLowerCase().split(/\s+/).filter(Boolean);
-  let shown = 0;
-  for (const r of rows) {
-    const text = (r.textContent + " " + r.dataset.name + " " + r.dataset.style).toLowerCase();
-    r.hidden = !words.every((w) => text.includes(w));
-    if (!r.hidden) shown++;
-  }
-  for (const c of document.querySelectorAll(".chapter")) c.hidden = words.length > 0 && !c.querySelector(".tile:not([hidden])");
-  none.hidden = shown > 0;
-});
-
 // Every tile is laid out once at full size before the ones out of view may be skipped, so chapter links land where they should.
 let settling = 0, settledWidth = 0;
 function settle() {

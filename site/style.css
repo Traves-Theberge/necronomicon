@@ -136,10 +136,35 @@ dd { margin: 0; }
 .placard:first-child { padding-left: 0; }
 .placard span { width: 8rem; height: 74%; display: flex; align-items: center; justify-content: center; text-align: center; padding: 3.4rem 0.5rem 0.8rem; color: color-mix(in srgb, var(--hue) 70%, var(--bone)); font: 400 1.6rem/1 "Jacquard 24", serif; background: radial-gradient(circle at 50% 62%, color-mix(in srgb, var(--hue) 42%, #0d0608), color-mix(in srgb, var(--hue) 13%, #0d0608) 72%); mask: url(arch.svg) center / 100% 100% no-repeat; }
 
-.search { margin: 0; padding: 0 var(--gutter) 2.5rem; }
-.search label { display: block; font-size: 1.375rem; }
-.search input { width: min(100%, 34rem); margin-top: 0.5rem; padding: 0.7rem 1rem; font: inherit; font-size: 1.375rem; color: var(--bone); background: var(--clot); border: 1px solid var(--quiet); border-radius: 0; }
-#no-match { padding: 0 var(--gutter) 3rem; margin: 0; }
+/* With few books left they turn to show their covers. */
+.cover { display: none; }
+.open .book a { width: 13rem; height: 92%; padding: 2.1rem 1rem 1.6rem 1.4rem; align-items: stretch; }
+.open .book a > span:first-child { display: none; }
+.open .book .cover { display: flex; flex-direction: column; gap: 0.6rem; width: 100%; writing-mode: horizontal-tb; white-space: normal; font: 1.0625rem/1.3 Alegreya, Georgia, serif; }
+.cover b { font: 400 1.9rem/0.95 "Jacquard 24", serif; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; flex: none; }
+.open .book .cover span { writing-mode: horizontal-tb; white-space: normal; font: inherit; color: var(--bone); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow-wrap: anywhere; }
+.cover mark { background: none; color: var(--tallow); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.15em; }
+.open { column-gap: 0.75rem; }
+.leaving { position: absolute; pointer-events: none; }
+
+.finder { margin: 1.75rem var(--gutter) 0; }
+.finder .ask { display: block; font-size: 1.375rem; }
+.finder input[type="search"] { width: min(100%, 34rem); margin-top: 0.5rem; padding: 0.7rem 1rem; font: inherit; font-size: 1.375rem; color: var(--bone); background: var(--clot); border: 1px solid var(--quiet); border-radius: 0; }
+.finder fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 1rem 0 0; padding: 0; border: 0; }
+.finder legend { float: left; min-width: 4.5rem; padding: 0; color: var(--quiet); }
+.finder fieldset label { position: relative; cursor: pointer; }
+.finder input[type="radio"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.finder label > span { display: block; padding: 0.2rem 0.8rem; background: var(--clot); border: 1px solid var(--iron); }
+.finder label:hover > span { border-color: var(--quiet); }
+.finder :checked + span { border-color: var(--tallow); color: var(--tallow); }
+.finder :focus-visible + span { outline: 3px solid var(--tallow); outline-offset: 4px; }
+.finder .count { color: var(--quiet); font-variant-numeric: lining-nums tabular-nums; }
+.finder .bare:not(:has(:checked)) > span { color: var(--quiet); border-style: dashed; }
+#found { margin: 1.25rem 0 0; }
+#found a { margin: 0 0.75rem; }
+#no-match { margin: 1.25rem var(--gutter) 0; }
+.clear { padding: 0; font: inherit; color: inherit; background: none; border: 0; text-decoration: underline; text-decoration-color: var(--quiet); text-decoration-thickness: 1px; text-underline-offset: 0.18em; cursor: pointer; }
+.clear:hover { text-decoration-color: var(--tallow); }
 
 /* Iron railings where one part of the city meets the next. */
 .chapter, footer { position: relative; }
@@ -180,6 +205,15 @@ footer p { max-width: 42em; margin: 0 0 0.6rem; }
   .chapters { grid-template-columns: repeat(2, 1fr); gap: 0.75rem 1.25rem; }
   .nest { height: 14.5rem; }
   .shelves { --row: 14.5rem; --board: 1.2rem; }
+  /* The filters slide sideways, so the shelves stay in sight. */
+  .finder fieldset { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0.6rem calc(-1 * var(--gutter)) 0; padding: 0.35rem var(--gutter); }
+  .finder fieldset label { flex: none; }
+  .finder legend { position: absolute; clip-path: inset(50%); }
+  .finder :focus-visible + span { outline-offset: 0; }
+  #found { margin-top: 0.75rem; }
+  .open .book { flex: 1 1 10rem; max-width: 20rem; }
+  .open .book a { width: 100%; }
+  .open .book .cover span { -webkit-line-clamp: 4; }
   .plate, .plate:nth-child(n) { grid-column: 1 / -1; }
 }
 @media (max-width: 36rem) {

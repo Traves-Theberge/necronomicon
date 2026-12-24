@@ -3,6 +3,7 @@ namespace core
 
 const SITE_URL: str = "https://sxnzs.github.io/necronomicon/"
 const REPO_URL: str = "https://github.com/sxnzs/necronomicon"
+const TILE_SUMMARY: u64 = 130
 
 /// Escapes text for HTML content and quoted attributes.
 pub fn html_escape(s: str) -> str {
@@ -36,7 +37,7 @@ fn push_head(mut out: str) {
     out.push("<meta name=\"theme-color\" content=\"#0d0910\">\n<link rel=\"canonical\" href=\"$SITE_URL\">\n")
     out.push("<meta property=\"og:title\" content=\"Necronomicon\">\n<meta property=\"og:description\" content=\"The most loved projects written in Blood, how they look, and how they move.\">\n<meta property=\"og:url\" content=\"$SITE_URL\">\n")
     out.push("<link rel=\"icon\" href=\"favicon.svg\">\n<link rel=\"preload\" href=\"fonts/jacquard-24.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>\n")
-    out.push("<link rel=\"stylesheet\" href=\"style.css\">\n<link rel=\"modulepreload\" href=\"scene.js\">\n<script type=\"module\" src=\"swarm.js\"></script>\n</head>\n")
+    out.push("<link rel=\"stylesheet\" href=\"style.css\">\n<link rel=\"modulepreload\" href=\"scene.js\">\n<script type=\"module\" src=\"swarm.js\"></script>\n<script type=\"module\" src=\"library.js\"></script>\n</head>\n")
 }
 
 fn push_hero(mut out: str, state: GrimoireState) {
@@ -107,17 +108,44 @@ fn book_size(love: u64) -> u64 {
     1
 }
 
+fn push_choice(mut out: str, name: str, value: str, label: str, count: Option<u64>, checked: bool) {
+    let tally = match count {
+        .Some(n) => " <span class=\"count\">$n</span>",
+        .None => "",
+    }
+    out.push("<label><input type=\"radio\" name=\"$name\" value=\"$value\"${if checked { " checked" } else { "" }}><span>${html_escape(label)}$tally</span></label>\n")
+}
+
+/// The search and its filters. `library.js` reveals them, since they do nothing without it.
+fn push_finder(mut out: str, state: GrimoireState) {
+    out.push("<div class=\"finder\" role=\"search\" hidden>\n<label class=\"ask\" for=\"q\">Search by name or description</label>\n<input id=\"q\" type=\"search\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" enterkeyhint=\"search\">\n")
+    out.push("<fieldset><legend>Look in</legend>\n")
+    push_choice(mut out, "in", "all", "Everything", .None, true)
+    push_choice(mut out, "in", "name", "Names", .None, false)
+    push_choice(mut out, "in", "about", "Descriptions", .None, false)
+    out.push("</fieldset>\n<fieldset><legend>Chapter</legend>\n")
+    push_choice(mut out, "chapter", "all", "All", .Some(state.projects.len()), true)
+    for c in Category.all() {
+        let count = search_projects(state.projects, "", .Some(c), false, 0).len()
+        push_choice(mut out, "chapter", c.slug(), c.title(), .Some(count), false)
+    }
+    out.push("</fieldset>\n<p id=\"found\"><span role=\"status\">${plural(state.projects.len(), "project", "projects")}</span> <span class=\"next\" hidden><a href=\"#index\">See them with pictures</a> <button class=\"clear\" type=\"button\">Clear</button></span></p>\n</div>\n")
+    out.push("<p id=\"no-match\" role=\"status\" hidden>No book matches. Try fewer words, or look in every chapter. <button class=\"clear\" type=\"button\">Clear the search</button></p>\n")
+}
+
 /// A bookcase with one spine per project. The chapters below hold the same links, so the spines stay
 /// out of the tab order.
 fn push_library(mut out: str, state: GrimoireState) {
-    out.push("<section id=\"library\">\n<h2>The library</h2>\n<p class=\"intro\">Every project, bound. The taller the book, the more it is loved. Pull one out to read it.</p>\n<ul class=\"shelves\" aria-hidden=\"true\">\n")
+    out.push("<section id=\"library\">\n<h2>The library</h2>\n<p class=\"intro\">Every project, bound. The taller the book, the more it is loved. Say what you are after, and the shelves close up around it.</p>\n")
+    push_finder(mut out, state)
+    out.push("<ul class=\"shelves\" aria-hidden=\"true\">\n")
     for c in Category.all() {
         let items = search_projects(state.projects, "", .Some(c), false, 0)
         if items.is_empty() { continue }
-        out.push("<li class=\"placard ${c.slug()}\"><span>${html_escape(c.title())}</span></li>\n")
+        out.push("<li class=\"placard ${c.slug()}\" data-chapter=\"${c.slug()}\"><span>${html_escape(c.title())}</span></li>\n")
         for p in items {
             let cloth = (p.name.len() + p.owner.len() * 3) % 4
-            out.push("<li class=\"book ${c.slug()} size${book_size(p.love())} cloth$cloth\"><a href=\"${project_link(p)}\" tabindex=\"-1\" title=\"${html_escape(p.full_name)}\"><span>${html_escape(p.name)}</span></a></li>\n")
+            out.push("<li class=\"book ${c.slug()} size${book_size(p.love())} cloth$cloth\" data-name=\"${html_escape(p.full_name)}\"><a href=\"${project_link(p)}\" tabindex=\"-1\" title=\"${html_escape(p.full_name)}\"><span>${html_escape(p.name)}</span></a></li>\n")
         }
     }
     out.push("</ul>\n</section>\n")
@@ -127,19 +155,22 @@ fn push_tile(mut out: str, p: Project) {
     let facts: Vec<str> = []
     if p.stars > 0 { facts.push(plural(p.stars, "star", "stars")) }
     if p.purity != .Unmeasured { facts.push("${format_fixed(p.blood_ratio * 100.0, 0)}% Blood") }
-    out.push("<li class=\"tile\" data-name=\"${html_escape(p.full_name)}\" data-chapter=\"${p.category.slug()}\" data-love=\"${p.love()}\" data-style=\"${html_escape("${join_tags(p.visuals.look)} ${join_tags(p.visuals.motion)}")}\">")
+    out.push("<li class=\"tile\" data-name=\"${html_escape(p.full_name)}\" data-chapter=\"${p.category.slug()}\" data-love=\"${p.love()}\" data-style=\"${html_escape("${join_tags(p.visuals.look)} ${join_tags(p.visuals.motion)} ${join_tags(p.topics)}")}\"")
+    // The tile shows a shortened description. The search reads all of it.
+    if p.description.len() > TILE_SUMMARY { out.push(" data-about=\"${html_escape(clean_summary(p.description, 2_000))}\"") }
+    out.push(">")
     out.push("<a href=\"${project_link(p)}\">")
     push_picture(mut out, p)
     out.push("<span class=\"name\">")
     if !p.visuals.preview_url.is_empty() { out.push(specimen_svg(p.full_name)) }
     out.push("<b>${html_escape(p.name)}</b></span></a><span class=\"quiet\">${html_escape(p.owner)}</span>")
-    if !p.description.is_empty() { out.push("<p>${html_escape(clean_summary(p.description, 130))}</p>") }
+    if !p.description.is_empty() { out.push("<p>${html_escape(clean_summary(p.description, TILE_SUMMARY))}</p>") }
     if !facts.is_empty() { out.push("<p class=\"love\">${join_tags(facts)}</p>") }
     out.push("</li>\n")
 }
 
 fn push_chapters(mut out: str, state: GrimoireState) {
-    out.push("<div id=\"index\">\n<p class=\"search\" hidden><label for=\"q\">Search every project by name, description or style</label><input id=\"q\" type=\"search\" autocomplete=\"off\" spellcheck=\"false\"></p>\n<p id=\"no-match\" hidden>No project matches. Try a shorter word.</p>\n")
+    out.push("<div id=\"index\">\n")
     for c in Category.all() {
         let items = search_projects(state.projects, "", .Some(c), false, 0)
         out.push("<section class=\"chapter ${c.slug()}\" id=\"${c.slug()}\">\n<div class=\"chapter-head\">${specimen_svg(c.lore_name())}<div><h2>${html_escape(c.title())}</h2>\n<p class=\"lore-name\">${html_escape(c.lore_name())}</p>\n<p class=\"intro\">${html_escape(c.lore_epigraph())}</p></div></div>\n")
