@@ -82,6 +82,12 @@ pub fn export_agent_bundle(out_dir: str, state: core.GrimoireState) needs { std.
 /// Discord authors and message text stay out of the public files.
 pub fn export_site(out_dir: str, state: core.GrimoireState) needs { std.sys.Fs } fails { StoreError } {
     let public_state = state.clone()
+    // A project GitHub has not described yet has nothing to show.
+    let known: Vec<core.Project> = []
+    for p in state.projects {
+        if p.last_synced_epoch > 0 { known.push(p.clone()) }
+    }
+    public_state.projects = move known
     for p in mut public_state.projects {
         for m in mut p.discord_mentions {
             m.author = ""

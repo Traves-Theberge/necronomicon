@@ -75,7 +75,7 @@ Each sync adds and refreshes up to `--limit` repositories (default 25), so the c
 ## Reading the Numbers
 
 - **Blood vs. regular languages** compares repositories tagged `topic:blood-lang` with GitHub's per-language repository counts. Untagged Blood projects are missed, so it undercounts Blood. It is a trend line, not an exact share of GitHub.
-- **The website** can miss projects without the `blood-lang` topic, because GitHub refused code search in its hosted run. Running `sync` yourself with a personal token finds them.
+- **The website** finds repos tagged `blood-lang`, plus the ones listed in `seeds.txt`, because GitHub refuses code search in its hosted run. To add a project, tag it `blood-lang` or add its link to `seeds.txt`.
 - **Blood %** is `.blood` bytes against the bytes GitHub Linguist counts for other languages in the same repository.
 - **Chapters** are assigned by keyword from the name, description and topics, so some projects land in an odd one.
 - **Look and motion** are matched from words in the README, and previews are only taken from images hosted on GitHub.

@@ -96,7 +96,11 @@ pub fn sync_grimoire(
     // 1. Discord showcase channel poll
     if opts.run_discord && dc_cfg.bot_token.is_some() {
         for channel_id in dc_cfg.channel_ids {
-            let dc_res = try poll_channel(dc_cfg, channel_id, cursor_for(state, channel_id))
+            let dc_res = if dc_cfg.forum_channel_ids.contains(channel_id) {
+                try poll_forum(dc_cfg, channel_id)
+            } else {
+                try poll_channel(dc_cfg, channel_id, cursor_for(state, channel_id))
+            }
             match dc_res {
                 .Ok(res) => {
                     report.discord_messages += res.messages_scanned
@@ -185,7 +189,10 @@ pub fn sync_grimoire(
         report.census_updated = true
     }
 
-    state.last_sync_epoch = now_epoch
-    state.last_sync_at = now_iso.clone()
+    // A pass that reached no project leaves the catalog as old as it was.
+    if report.enriched_repos > 0 {
+        state.last_sync_epoch = now_epoch
+        state.last_sync_at = now_iso.clone()
+    }
     report
 }

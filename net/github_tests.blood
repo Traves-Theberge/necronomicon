@@ -72,6 +72,27 @@ test "polls discord channel messages offline" {
     }
 }
 
+test "reads forum posts through their opening messages" {
+    let threads = r#"{"threads":[{"id":"900","parent_id":"1585125223873908777"},{"id":"901","parent_id":"7"}]}"#
+    let cfg = http.ClientStubConfig.empty()
+        .with_route(http.StubRoute.text(.Get, .Exact { path: "/api/v10/guilds/1585068616708128942/threads/active" }, 200, threads))
+        .with_route(http.StubRoute.text(.Get, .Exact { path: "/api/v10/channels/1585125223873908777/threads/archived/public" }, 200, threads))
+        .with_route(http.StubRoute.text(
+            .Get,
+            .Exact { path: "/api/v10/channels/900/messages/900" },
+            200,
+            r#"{"id":"900","content":"https://github.com/orhun/batatui","author":{"username":"x"},"timestamp":"2026-12-23T00:00:00Z","embeds":[],"reactions":[{"count":5}]}"#,
+        ))
+
+    provide { http.Client.Stub(move cfg) } {
+        let res = poll_forum(DiscordConfig { bot_token: .Some("fake-token") }, core.DEFAULT_DISCORD_CHANNEL_ID)?
+        assert res.messages_scanned == 1
+        assert res.mentions.len() == 1
+        assert res.mentions[0].full_name == "orhun/batatui"
+        assert res.mentions[0].mention is .Some(dm) && dm.reactions == 5
+    }
+}
+
 test "discovery alternates starred and recent repos without duplicates" {
     let starred: Vec<str> = ["a/top", "b/both", "c/third"]
     let recent: Vec<str> = ["d/new", "B/Both"]

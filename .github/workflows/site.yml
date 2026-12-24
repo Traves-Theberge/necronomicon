@@ -62,7 +62,14 @@ jobs:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
         run: |
           set -euo pipefail
-          ./out/necronomicon sync --limit 150 --data data
+          ./out/necronomicon ingest seeds.txt --data data
+          ./out/necronomicon sync --limit 160 --data data | tee sync.log
+          # Fail instead of publishing a refresh that reached nothing. The live site stays as it was.
+          if grep -q 'enriched=0 ' sync.log; then
+            getent ahosts api.github.com || true
+            grep -n github /etc/hosts || true
+            exit 1
+          fi
           cp -r site _site
           ./out/necronomicon site --data data --out _site
 

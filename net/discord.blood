@@ -6,6 +6,8 @@ pub struct DiscordConfig {
     pub api_base: str = "https://discord.com/api/v10",
     pub guild_id: str = core.DEFAULT_DISCORD_GUILD_ID,
     pub channel_ids: Vec<str> = [core.DEFAULT_DISCORD_CHANNEL_ID, core.GENERAL_DISCORD_CHANNEL_ID],
+    /// Channels whose posts are threads, read through their opening messages.
+    pub forum_channel_ids: Vec<str> = [core.DEFAULT_DISCORD_CHANNEL_ID],
     pub bot_token: Option<str> = .None,
     pub max_pages: u64 = 5,
 }
@@ -21,6 +23,88 @@ priv fn snowflake_gt(a: str, b: str) -> bool {
     if b.is_empty() { return !a.is_empty() }
     if a.len() != b.len() { return a.len() > b.len() }
     std.text.cmp(a, b) == .Greater
+}
+
+priv fn discord_request(cfg: DiscordConfig, token: str, path_and_query: str) -> http.ClientRequest fails { NetError } {
+    let req = http.ClientRequest.get("${cfg.api_base}$path_and_query")
+    try {
+        let r1 = req.with_header("Authorization", "Bot $token")?
+        let r2 = r1.with_header("Accept", "application/json")?
+        r2.with_header("Accept-Encoding", "identity")?
+    } catch {
+        _ => fail .Http { message: "Invalid header building Discord request" }
+    }
+}
+
+priv fn discord_body(resp: http.ClientResponse) -> str fails { NetError } {
+    if resp.status == 429 {
+        fail .RateLimited { reset_epoch: 0, message: "Discord API rate limited" }
+    }
+    if resp.status != 200 {
+        fail .Http { message: "Discord API returned status ${resp.status}" }
+    }
+    std.text.from_utf8_lossy(resp.body.view_of())
+}
+
+/// Ids of the threads in a thread-list reply that belong to `channel_id`.
+priv fn thread_ids(body: str, channel_id: str) -> Vec<str> fails { NetError } {
+    let v = try { std.json.Value.parse(body)? } catch {
+        _ => fail .Parse { message: "Malformed JSON from Discord API" }
+    }
+    let out: Vec<str> = []
+    if v.get_view("threads") is .Some(arr) && arr.is_array() {
+        for i in 0..arr.len() {
+            if arr.at_view(i) is .Some(t) {
+                let id = core.json_str(t, "id", "")
+                if !id.is_empty() && core.json_str(t, "parent_id", "") == channel_id { out.push(id) }
+            }
+        }
+    }
+    out
+}
+
+/// Reads the opening message of every active and recently archived post in a forum channel.
+/// Each opening message is read again on every poll, so its reactions stay current.
+pub fn poll_forum(cfg: DiscordConfig, channel_id: str) -> DiscordPollResult
+    needs { http.Client } fails { NetError } {
+    let result = DiscordPollResult { mentions: [], newest_message_id: "", messages_scanned: 0 }
+    let .Some(token) = cfg.bot_token else { return result }
+    if token.is_empty() { return result }
+
+    let ids: Vec<str> = []
+    for path in ["/guilds/${cfg.guild_id}/threads/active", "/channels/$channel_id/threads/archived/public?limit=100"] {
+        let req = discord_request(cfg, token, path)?
+        let resp = try {
+            http.Client.execute(req)?
+        } catch {
+            err => fail .Http { message: "Discord request failed: ${err.describe()}" }
+        }
+        let found = thread_ids(discord_body(resp)?, channel_id)?
+        for id in found { core.add_unique_str(mut ids, id) }
+    }
+
+    // A post's opening message has the same id as its thread.
+    let reqs: Vec<http.ClientRequest> = []
+    for id in ids { reqs.push(discord_request(cfg, token, "/channels/$id/messages/$id")?) }
+    let replies = http.Client.execute_all(reqs.view_of(), 4)
+    for i in 0..replies.len() {
+        match replies[i] {
+            .Ok(resp) => {
+                if resp.status == 404 { continue }
+                let body = discord_body(resp)?
+                let extracted = try {
+                    core.extract_from_discord_json("[$body]", cfg.guild_id, ids[i])?
+                } catch {
+                    std.json.Bad { .. } => fail .Parse { message: "Malformed Discord message payload" },
+                }
+                result.messages_scanned += 1
+                if snowflake_gt(ids[i], result.newest_message_id) { result.newest_message_id = ids[i].clone() }
+                for em in move extracted { result.mentions.push(move em) }
+            }
+            .Err(_) => {}
+        }
+    }
+    result
 }
 
 /// Polls one Discord channel for messages after `after_message_id`, then rereads the latest page so
@@ -46,27 +130,13 @@ pub fn poll_channel(cfg: DiscordConfig, channel_id: str, after_message_id: str) 
         if !rereading && !cursor.is_empty() {
             query.push("&after=$cursor")
         }
-        let url = "${cfg.api_base}/channels/$channel_id/messages?$query"
-        let req = http.ClientRequest.get(url)
-        let req = try {
-            let r1 = req.with_header("Authorization", "Bot $token")?
-            let r2 = r1.with_header("Accept", "application/json")?
-            r2.with_header("Accept-Encoding", "identity")?
-        } catch {
-            _ => fail .Http { message: "Invalid header building Discord request" }
-        }
+        let req = discord_request(cfg, token, "/channels/$channel_id/messages?$query")?
         let resp = try {
             http.Client.execute(req)?
         } catch {
             err => fail .Http { message: "Discord request failed: ${err.describe()}" }
         }
-        let body = std.text.from_utf8_lossy(resp.body.view_of())
-        if resp.status == 429 {
-            fail .RateLimited { reset_epoch: 0, message: "Discord API rate limited" }
-        }
-        if resp.status != 200 {
-            fail .Http { message: "Discord API returned status ${resp.status}" }
-        }
+        let body = discord_body(resp)?
         let arr = try { std.json.Value.parse(body)? } catch {
             _ => fail .Parse { message: "Malformed JSON from Discord API" }
         }

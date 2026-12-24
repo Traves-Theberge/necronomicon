@@ -309,7 +309,7 @@ pub fn run_cli(args: Vec<str>) -> u8
                 }
             }
             core.rank_projects(mut state.projects, now_epoch)
-            state.last_sync_at = now_iso
+            if enrich { state.last_sync_at = now_iso }
             try { save_state(data_dir, state)? } catch {
                 e => { eprint_line(e.message); return 1 }
             }
