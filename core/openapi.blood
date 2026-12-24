@@ -26,11 +26,11 @@ const OPENAPI_TEMPLATE: str = r##"{
     },
     {
       "name": "adoption",
-      "summary": "Blood against other languages"
+      "summary": "Adoption"
     },
     {
       "name": "bulk",
-      "summary": "Everything at once"
+      "summary": "Bulk download"
     }
   ],
   "paths": {
@@ -169,8 +169,8 @@ __LIVE__    "/api/v1/adoption.json": {
         "tags": [
           "adoption"
         ],
-        "summary": "Compare Blood with other languages",
-        "description": "GitHub repository counts per language, and how much of the catalog is Blood.",
+        "summary": "Compare languages",
+        "description": "Blood next to other languages: GitHub repository counts for each, and how much of the catalog is Blood.",
         "responses": {
           "200": {
             "description": "The latest census.",

@@ -104,3 +104,33 @@ test "published index round-trips" {
     assert decode_grimoire_json("<html>").is_none()
     assert decode_grimoire_json("{}").is_none()
 }
+
+test "the reference page covers every operation and model" {
+    let state = sample_state()
+    for live in [true, false] {
+        let page = render_api_page(state, "https://x.test", live)
+        let spec = std.json.Value.parse(render_openapi_json("https://x.test", live))?
+        let paths = spec.get("paths")?
+        for path in keys_of(paths) {
+            let id = json_str(paths.get(path)?.get("get")?, "operationId", "")
+            assert page.contains("<section class=\"op\" id=\"$id\">")
+            assert page.contains("href=\"#$id\"")
+        }
+        for name in keys_of(spec.get("components")?.get("schemas")?) { assert page.contains("id=\"model-$name\"") }
+        assert page.contains("/mcp") == live
+    }
+}
+
+test "the reference page escapes third-party text in its examples" {
+    let state = sample_state()
+    state.projects[0].description = "</code><script>alert(1)</script> \"quoted\" \\"
+    let page = render_api_page(state, "https://x.test", true)
+    assert !page.contains("<script>alert")
+    assert page.contains("&lt;script&gt;alert")
+}
+
+test "highlighting keeps every character" {
+    assert highlight("{\"a\": -1.5, \"b\": \"x\\\"<\", \"c\": null}", true) == "{<span class=\"k\">&quot;a&quot;</span>: <span class=\"n\">-1.5</span>, <span class=\"k\">&quot;b&quot;</span>: <span class=\"s\">&quot;x\\&quot;&lt;&quot;</span>, <span class=\"k\">&quot;c&quot;</span>: <span class=\"n\">null</span>}"
+    assert highlight("\"open", false) == "<span class=\"s\">&quot;open</span>"
+    assert highlight("\"\\", true) == "<span class=\"s\">&quot;\\</span>"
+}

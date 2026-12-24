@@ -90,7 +90,7 @@ pub fn export_site(out_dir: str, state: core.GrimoireState) needs { std.sys.Fs }
             std.sys.Fs.make_dir_all(std.path.parent(target)?)?
             std.sys.Fs.write_atomic(target, std.bytes.of_str(body).view_of())?
         }
-        let page = core.render_api_page(core.PUBLISHED_URL, false)
+        let page = core.render_api_page(public_state, core.PUBLISHED_URL, false)
         std.sys.Fs.write_atomic(std.path.join(out_dir, "api/index.html"), std.bytes.of_str(page).view_of())?
         let html = core.render_site_html(public_state)
         std.sys.Fs.write_atomic(std.path.join(out_dir, "index.html"), std.bytes.of_str(html).view_of())?
