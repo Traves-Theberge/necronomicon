@@ -26,6 +26,7 @@ jobs:
           mkdir -p ../../certs/live/localhost
           openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost -keyout ../../certs/live/localhost/privkey.pem -out ../../certs/live/localhost/fullchain.pem 2>/dev/null
           printf 'DOMAIN=localhost\nCERTIFICATES=%s\n' "$(realpath ../../certs)" > .env
+          sudo ss -ltnp '( sport = :80 or sport = :443 )'
           docker compose up -d --build --quiet-pull
           curl -kfsS --retry 40 --retry-delay 1 --retry-all-errors -o /dev/null https://localhost/api/v1/adoption.json
 
@@ -45,7 +46,9 @@ jobs:
       - name: Show the logs
         if: failure()
         working-directory: deploy
-        run: docker compose logs --tail 50
+        run: |
+          docker compose logs --tail 50
+          sudo ss -ltnp
 
   address:
     name: the hosted address is real
