@@ -95,6 +95,53 @@ test "mcp over http follows the current protocol" {
     assert body_of(missing).contains("-32601")
 }
 
+/// Sends one current-protocol message. `params` ends with a comma unless it is empty.
+priv fn ask(cfg: ServeConfig, method: str, name: Option<str>, params: str) -> std.json.Value fails { std.json.Bad } {
+    let r = answer_mcp_post(cfg, .None, modern(method, name), "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$method\",\"params\":{$params$META}}")
+    std.json.Value.parse(body_of(r))?
+}
+
+test "agents can learn the server from its skill, even without an index" {
+    let cfg = sample_config()
+    cfg.index.error = "down"
+    let uri = "skill://necronomicon/SKILL.md"
+    let skill = core.render_agent_skill_md()
+
+    let card = ask(cfg, "server/discover", .None, "")?.get("result")?
+    assert card.get("capabilities")?.get("extensions")?.get("io.modelcontextprotocol/skills")?.is_object()
+    assert core.json_str(card, "instructions", "").contains("get_skill")
+
+    let told = ask(cfg, "tools/call", .Some("get_skill"), "\"name\":\"get_skill\",")?.get("result")?
+    assert !core.json_bool(told, "isError", true)
+    assert core.json_str(told.get("content")?.at(0)?, "text", "") == skill
+
+    let entry = ask(cfg, "skills/list", .None, "")?.get("result")?.get("skills")?.at(0)?
+    assert core.json_str(entry, "uri", "") == uri
+    assert core.json_str(entry.get("frontmatter")?, "description", "") == core.SKILL_DESCRIPTION
+    let file = entry.get("resources")?.at(0)?
+    assert core.json_u64(file, "size", 0) == skill.len()
+    assert core.json_str(file, "digest", "") == "sha256:${std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(skill).view_of()))}"
+
+    let one = ask(cfg, "skills/get", .None, "\"uri\":\"$uri\",")?.get("result")?
+    assert core.json_str(one.get("skill")?, "uri", "") == uri && core.json_u64(one, "ttlMs", 0) > 0
+    assert core.json_i64(ask(cfg, "skills/get", .None, "\"uri\":\"skill://other/SKILL.md\",")?.get("error")?, "code", 0) == -32602
+    let read = ask(cfg, "resources/read", .Some(uri.clone()), "\"uri\":\"$uri\",")?.get("result")?
+    assert core.json_str(read.get("contents")?.at(0)?, "text", "") == skill
+}
+
+test "the skill names every tool the server lists" {
+    let cfg = sample_config()
+    let r = answer_mcp_post(cfg, .None, modern("tools/list", .None), "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{$META}}")
+    let tools = std.json.Value.parse(body_of(r))?.get("result")?.get("tools")?
+    let (skill, page) = (core.render_agent_skill_md(), core.render_api_page(cfg.index.state, cfg.base_url, true))
+    assert tools.len() == 7
+    for i in 0..tools.len() {
+        let name = core.json_str(tools.at(i)?, "name", "")
+        assert skill.contains("- `$name`: ")
+        assert page.contains("<code>$name</code>")
+    }
+}
+
 test "mcp refuses unknown versions, malformed messages and foreign origins" {
     let cfg = sample_config()
     let old = answer_mcp_post(cfg, .None, McpHeaders { version: .Some("1900-01-01") }, r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#)

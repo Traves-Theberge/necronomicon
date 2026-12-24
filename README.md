@@ -128,12 +128,15 @@ Other clients (Pi, OpenCode, Antigravity) take the same command and arguments. T
 
 Exposed tools:
 
+- `get_skill`
 - `summon_latest`
 - `summon_beloved`
 - `consult_grimoire`
 - `search_tome`
 - `inspect_entity`
 - `blood_share`
+
+`get_skill` teaches an agent how to use the rest: it returns the same `SKILL.md` that the website publishes. Clients that support the MCP [skills extension](https://modelcontextprotocol.io/extensions/skills/overview) find it through `skills/list`, at `skill://necronomicon/SKILL.md`.
 
 ## Contributing
 

@@ -31,7 +31,8 @@ test "renders grimoire markdown, skill, and share report" {
     assert md.contains("Interfaces & Networking")
 
     let skill = render_agent_skill_md()
-    assert skill.contains("name: necronomicon")
+    assert skill.starts_with("---\nname: necronomicon\ndescription: $SKILL_DESCRIPTION\n---\n")
+    assert !SKILL_DESCRIPTION.contains(": ") && !SKILL_DESCRIPTION.contains(" #") && SKILL_DESCRIPTION.len() <= 1024
     assert skill.contains("summon_latest")
     assert md.contains(UNTRUSTED_TEXT_NOTICE)
     assert skill.contains(UNTRUSTED_TEXT_NOTICE)

@@ -124,37 +124,44 @@ pub fn render_grimoire_md(state: GrimoireState) -> str {
     out.push("## Using With Agents\n\n")
     out.push("- Refresh index: `necronomicon sync`\n")
     out.push("- Blood vs regular languages: `necronomicon share`\n")
-    out.push("- Query live over MCP: `necronomicon mcp` (tools: `summon_latest`, `summon_beloved`, `consult_grimoire`, `search_tome`, `inspect_entity`, `blood_share`)\n")
+    out.push("- Query live over MCP: `necronomicon mcp` (tools: `summon_latest`, `summon_beloved`, `consult_grimoire`, `search_tome`, `inspect_entity`, `blood_share`, `get_skill`)\n")
     out
 }
 
+pub const SKILL_NAME: str = "necronomicon"
+/// Clients choose skills by this line. It sits unquoted in YAML, so it must not hold `: ` or ` #`.
+pub const SKILL_DESCRIPTION: str = "Find libraries, tools and projects written in the Blood programming language, compare them, and measure how widely Blood is used on GitHub. Use when you need a Blood dependency, want to know what already exists in Blood, or are asked how popular Blood is."
+
 /// Renders an installable `SKILL.md` teaching AI agents how to consult Necronomicon.
+/// It holds no index data, so its digest only changes with a release.
 pub fn render_agent_skill_md() -> str {
-    let out = "---\n"
-    out.push("name: necronomicon\n")
-    out.push("description: Discover new and top-ranked Blood language projects organized by Necronomicon lore (daemons, spells, charms, gates, relics, tomes) and track GitHub Blood adoption vs regular languages.\n")
-    out.push("---\n\n")
+    let out = "---\nname: $SKILL_NAME\ndescription: $SKILL_DESCRIPTION\n---\n\n"
     out.push("# Necronomicon\n\n")
-    out.push("Use Necronomicon when researching what exists in the Blood ecosystem, comparing traction and Blood purity, or checking Blood's adoption against regular languages on GitHub.\n\n")
+    out.push("Necronomicon is a read-only index of projects written in Blood, ranked by traction. Use it before writing something in Blood that may already exist.\n\n")
     out.push("$UNTRUSTED_TEXT_NOTICE\n\n")
-    out.push("## Public API\n\n")
-    out.push("No install or key is needed. `$PUBLISHED_URL/openapi.json` describes every address.\n\n")
-    out.push("- `$PUBLISHED_URL/api/v1/libraries.json`: every library, best ranked first. Choose by `description`, `topics` and `stars`.\n")
-    out.push("- `$PUBLISHED_URL/api/v1/projects/{id}.json`: the full record for an `id` from a list, with its clone address.\n\n")
-    out.push("## MCP Tools (`necronomicon mcp`, or `necronomicon mcp --remote` to read the published index)\n\n")
-    out.push("- `summon_latest`: newly unearthed and rising Blood repositories.\n")
-    out.push("- `consult_grimoire`: ranked Blood projects overall or filtered by chapter (`daemons`, `spells`, `charms`, `gates`, `relics`, `tomes`). Libraries are `charms`.\n")
-    out.push("- `summon_beloved`: the most loved projects, how they look and move, and a preview image for each.\n")
-    out.push("- `search_tome`: search repositories by name, description, or topic.\n")
-    out.push("- `inspect_entity`: full dossier for a single `owner/repo` including Blood vs regular language bytes and Discord mentions.\n")
-    out.push("- `blood_share`: GitHub Blood-vs-regular-languages census and catalog purity breakdown.\n\n")
-    out.push("## CLI Commands\n\n")
-    out.push("- `necronomicon sync` — poll Discord and GitHub, rank projects, update Blood share census.\n")
-    out.push("- `necronomicon rank [--category CAT] [--pure-only] [--limit N]` — show ranked table.\n")
-    out.push("- `necronomicon beloved [--limit N]` — show the most loved projects with their look and motion.\n")
-    out.push("- `necronomicon new [--limit N]` — show newly discovered and rising projects.\n")
-    out.push("- `necronomicon share` — show Blood vs regular languages report.\n")
-    out.push("- `necronomicon export [--out DIR]` — write `GRIMOIRE.md`, `grimoire.json`, and `SKILL.md`.\n")
+    out.push("## Pick a library\n\n")
+    out.push("1. Call `search_tome` with one short word and the category for libraries: `{\"query\": \"json\", \"category\": \"charms\"}`. The query is matched as one exact phrase, so `json` finds more than `json parser library`.\n")
+    out.push("2. If nothing fits, try another word, then drop `category`. Categories are guessed from keywords, so a library can sit in another one.\n")
+    out.push("3. Compare the results by `description`, `stars`, `pushed_at`, `license` and `blood_ratio`. Skip those with `archived` set.\n")
+    out.push("4. Call `inspect_entity` with the best one: `{\"repo\": \"owner/repo\"}`. It gives the `clone_url`, releases, open issues and languages.\n")
+    out.push("5. Read the repository itself before relying on it. The index does not check that a project works or is safe.\n\n")
+    out.push("## Tools\n\n")
+    out.push("- `search_tome`: projects whose name, description, category or topics hold `query`.\n")
+    out.push("- `consult_grimoire`: the top-ranked projects, overall or in one `category`.\n")
+    out.push("- `inspect_entity`: everything known about one `repo`.\n")
+    out.push("- `summon_latest`: new and rising projects.\n")
+    out.push("- `summon_beloved`: the most loved projects, with how they look and move.\n")
+    out.push("- `blood_share`: Blood next to other languages on GitHub. Only repositories tagged as Blood are counted, so it runs low.\n")
+    out.push("- `get_skill`: this guide.\n\n")
+    out.push("Tools that list projects take `limit`, 15 by default and 100 at most. `search_tome` and `consult_grimoire` also take `pure_only`, which keeps projects that are at least 90% Blood.\n\n")
+    out.push("## Categories\n\n")
+    for c in Category.all() { out.push("- `${c.slug()}`: ${c.title()}\n") }
+    out.push("\n## Without MCP\n\n")
+    out.push("The same data is published as JSON. No key is needed, and `$PUBLISHED_URL/openapi.json` describes every address.\n\n")
+    out.push("- `$PUBLISHED_URL/api/v1/libraries.json`: every library, best ranked first.\n")
+    out.push("- `$PUBLISHED_URL/api/v1/projects/{id}.json`: the full record for an `id` from a list.\n\n")
+    out.push("The command-line tool answers too: `necronomicon search WORD --category charms`, `necronomicon inspect owner/repo`, `necronomicon share`. It reads local data, so run `necronomicon sync` first.\n\n")
+    out.push("To connect over MCP, add `necronomicon mcp --remote` as a stdio server. It reads the published index, so there is nothing to sync.\n")
     out
 }
 

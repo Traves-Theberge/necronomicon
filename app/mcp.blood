@@ -16,7 +16,11 @@ const ERR_INTERNAL: i64 = -32603
 const ERR_HEADERS: i64 = -32020
 const ERR_VERSION: i64 = -32022
 
-/// The tool list and server card only change with a new release.
+const SKILLS_EXTENSION: str = "io.modelcontextprotocol/skills"
+/// The skills extension wants the folder to equal the skill's name.
+const SKILL_URI: str = "skill://${core.SKILL_NAME}/SKILL.md"
+
+/// The tool list, skill and server card only change with a new release.
 const TTL_STATIC_MS: u64 = 3_600_000
 const TTL_INDEX_MS: u64 = 300_000
 const MAX_LIMIT: u64 = 100
@@ -135,8 +139,14 @@ priv fn write_capabilities(mut w: std.json.Writer) {
     w.key("resources")
     w.begin_object()
     w.end_object()
+    w.key("extensions")
+    w.begin_object()
+    w.key(SKILLS_EXTENSION)
+    w.begin_object()
     w.end_object()
-    w.field_str("instructions", "Find projects and libraries written in Blood, and measure Blood against other languages on GitHub. To pick a library, call search_tome or consult_grimoire with category \"charms\", then inspect_entity with its owner/repo. ${core.UNTRUSTED_TEXT_NOTICE}")
+    w.end_object()
+    w.end_object()
+    w.field_str("instructions", "New here? Call get_skill once, or load the skill at $SKILL_URI, to learn how to use this server. Find projects and libraries written in Blood, and measure Blood against other languages on GitHub. To pick a library, call search_tome or consult_grimoire with category \"charms\", then inspect_entity with its owner/repo. ${core.UNTRUSTED_TEXT_NOTICE}")
 }
 
 /// Ends a tool result: text for people and older clients, then `structured` JSON when there is any.
@@ -206,12 +216,54 @@ priv fn tools_list(id: Option<view std.json.Value>) -> McpReply {
     write_tool_def(mut w, "summon_latest", "List rising projects", "List new and rising Blood projects.", "{\"type\":\"object\",\"properties\":{$LIMIT_SCHEMA}}")
     write_tool_def(mut w, "summon_beloved", "List most loved projects", "List the most loved Blood projects with their look, motion and preview image.", "{\"type\":\"object\",\"properties\":{$LIMIT_SCHEMA}}")
     write_tool_def(mut w, "blood_share", "Compare Blood with other languages", "Report how many GitHub repositories use Blood next to other languages, and how much of the catalog is Blood.", r#"{"type":"object","properties":{"format":{"type":"string","enum":["text","json"],"default":"text"}}}"#)
+    write_tool_def(mut w, "get_skill", "Learn to use Necronomicon", "Get the SKILL.md guide to this server: how to pick a Blood library, what each tool and category is for, and what to watch out for. Call it once before the other tools. It can also be saved as a skill.", r#"{"type":"object","properties":{}}"#)
     w.end_array()
+    end_result(move w, .Some(TTL_STATIC_MS))
+}
+
+/// Writes the skill's entry: its frontmatter, and the digest clients check the file against.
+priv fn write_skill(mut w: std.json.Writer) {
+    let raw = std.bytes.of_str(core.render_agent_skill_md())
+    w.begin_object()
+    w.field_str("uri", SKILL_URI)
+    w.key("frontmatter")
+    w.begin_object()
+    w.field_str("name", core.SKILL_NAME)
+    w.field_str("description", core.SKILL_DESCRIPTION)
+    w.end_object()
+    w.key("resources")
+    w.begin_array()
+    w.begin_object()
+    w.field_str("uri", SKILL_URI)
+    w.field_str("digest", "sha256:${std.enc.hex_str(std.crypto.sha256(raw.view_of()))}")
+    w.field_u64("size", raw.len())
+    w.end_object()
+    w.end_array()
+    w.end_object()
+}
+
+priv fn skills_list(id: Option<view std.json.Value>) -> McpReply {
+    let w = begin_result(id)
+    w.key("skills")
+    w.begin_array()
+    write_skill(mut w)
+    w.end_array()
+    end_result(move w, .Some(TTL_STATIC_MS))
+}
+
+priv fn skills_get(id: Option<view std.json.Value>, params: std.json.Value) -> McpReply {
+    let uri = core.json_str(params, "uri", "")
+    if uri != SKILL_URI { return error_reply(200, id, ERR_PARAMS, "No skill is served at $uri") }
+    let w = begin_result(id)
+    w.key("skill")
+    write_skill(mut w)
     end_result(move w, .Some(TTL_STATIC_MS))
 }
 
 priv fn tools_call(id: Option<view std.json.Value>, params: std.json.Value, ix: Index) -> McpReply {
     let name = core.json_str(params, "name", "")
+    // The skill needs no index, so it answers during an outage too.
+    if name == "get_skill" { return tool_reply(id, core.render_agent_skill_md(), "", false) }
     if !ix.error.is_empty() { return tool_reply(id, ix.error, "", true) }
     let none = std.json.Value.from_u64(0)
     let args = params.get_view("arguments") ?? none
@@ -268,18 +320,20 @@ priv fn tools_call(id: Option<view std.json.Value>, params: std.json.Value, ix: 
     }
 }
 
-priv fn write_resource(mut w: std.json.Writer, uri: str, name: str, mime: str) {
+priv fn write_resource(mut w: std.json.Writer, uri: str, name: str, mime: str, description: str) {
     w.begin_object()
     w.field_str("uri", uri)
     w.field_str("name", name)
+    w.field_str("description", description)
     w.field_str("mimeType", mime)
     w.end_object()
 }
 
 priv fn resources_read(id: Option<view std.json.Value>, params: std.json.Value, ix: Index) -> McpReply {
-    if !ix.error.is_empty() { return error_reply(200, id, ERR_INTERNAL, ix.error) }
     let uri = core.json_str(params, "uri", "")
+    if !ix.error.is_empty() && uri != SKILL_URI { return error_reply(200, id, ERR_INTERNAL, ix.error) }
     let (mime, text) = match uri {
+        u if u == SKILL_URI => ("text/markdown", core.render_agent_skill_md()),
         "necronomicon://grimoire.md" => ("text/markdown", core.render_grimoire_md(ix.state)),
         "necronomicon://blood-share.json" => ("application/json", core.render_adoption_json(ix.state)),
         _ => return error_reply(200, id, ERR_PARAMS, "Resource not found: $uri"),
@@ -385,12 +439,15 @@ pub fn answer_mcp(text: str, ix: Index, headers: Option<McpHeaders>) -> Option<M
             let w = begin_result(id)
             w.key("resources")
             w.begin_array()
-            write_resource(mut w, "necronomicon://grimoire.md", "GRIMOIRE.md", "text/markdown")
-            write_resource(mut w, "necronomicon://blood-share.json", "blood-share.json", "application/json")
+            write_resource(mut w, SKILL_URI, core.SKILL_NAME, "text/markdown", core.SKILL_DESCRIPTION)
+            write_resource(mut w, "necronomicon://grimoire.md", "GRIMOIRE.md", "text/markdown", "The whole index as one ranked document.")
+            write_resource(mut w, "necronomicon://blood-share.json", "blood-share.json", "application/json", "Blood next to other languages on GitHub.")
             w.end_array()
             end_result(move w, .Some(TTL_STATIC_MS))
         }
         "resources/read" => resources_read(id, params, ix),
+        "skills/list" => skills_list(id),
+        "skills/get" => skills_get(id, params),
         _ => error_reply(if modern { 404 } else { 200 }, id, ERR_NO_METHOD, "Method not found: $method"),
     })
 }

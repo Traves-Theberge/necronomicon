@@ -281,7 +281,8 @@ priv fn push_operation(mut out: str, state: GrimoireState, spec: std.json.Value,
     out.push("</div>\n</section>\n")
 }
 
-priv const MCP_TOOLS: [(str, str); 6] = [
+priv const MCP_TOOLS: [(str, str); 7] = [
+    ("get_skill", "Gives your agent a `SKILL.md` guide to Necronomicon. Call it first."),
     ("search_tome", "Searches projects by phrase. Category `charms` finds libraries."),
     ("consult_grimoire", "Lists the top projects, overall or in one category."),
     ("inspect_entity", "Gives everything known about one `owner/repo`."),
@@ -304,7 +305,7 @@ priv fn push_mcp(mut out: str, base: str, live: bool) {
     }
     out.push("<h4 id=\"mcp-tools\">Tools</h4>\n<ul class=\"fields\">\n")
     for (tool, what) in MCP_TOOLS { out.push("<li><p class=\"param\"><code>$tool</code></p><p>${prose(what)}</p></li>\n") }
-    out.push("</ul>\n</div>\n<div class=\"shown\">\n")
+    out.push("</ul>\n<p>Clients with the MCP skills extension find the same guide by themselves, at <code>skill://necronomicon/SKILL.md</code>.</p>\n</div>\n<div class=\"shown\">\n")
     push_sample(mut out, "Set up", samples, false, "")
     push_sample(mut out, "Then ask", [("Prompt", "Find me a Blood library for parsing JSON.\nCompare the top three and give me the\nclone address of the best one.")], false, "")
     out.push("</div>\n</section>\n</div>\n")
@@ -325,7 +326,7 @@ priv fn push_nav(mut out: str, spec: std.json.Value, tags: std.json.Value, paths
         }
         out.push("</ul></div>\n")
     }
-    out.push("<div class=\"rail-group\" data-tag=\"mcp\"><h2>MCP</h2><ul><li><a href=\"#mcp\" data-find=\"agent claude tools search_tome consult_grimoire inspect_entity summon_latest summon_beloved blood_share\">Connect over MCP</a></li></ul></div>\n")
+    out.push("<div class=\"rail-group\" data-tag=\"mcp\"><h2>MCP</h2><ul><li><a href=\"#mcp\" data-find=\"agent claude tools search_tome consult_grimoire inspect_entity summon_latest summon_beloved blood_share get_skill skill\">Connect over MCP</a></li></ul></div>\n")
     out.push("<div class=\"rail-group\" data-tag=\"models\"><h2>Models</h2><ul>")
     for m in models { out.push("<li><a href=\"#model-$m\">$m</a></li>") }
     out.push("</ul></div>\n</nav>\n</aside>\n")
