@@ -59,7 +59,8 @@ server {
     proxy_cache_use_stale error timeout updating http_502 http_503 http_504;
 
     error_page 429 @too_many;
-    error_page 502 503 504 @down;
+    error_page 503 @down;
+    error_page 502 504 =503 @down;
 
     location = /mcp {
         limit_req zone=mcp burst=40 nodelay;
