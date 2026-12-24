@@ -11,6 +11,11 @@ priv fn format_stars_cell(p: Project) -> str {
     s
 }
 
+/// Code search counts are zero only when GitHub refused the search.
+priv fn search_count(n: u64) -> str {
+    if n == 0 { "not measured" } else { format_u64_commas(n) }
+}
+
 priv fn clean_summary(desc: str, max_len: u64) -> str {
     let t = std.text.replace(std.text.trim(desc), "\n", " ")
     t = std.text.replace(t, "\r", " ")
@@ -34,8 +39,8 @@ priv fn push_share_markdown(mut out: str, state: GrimoireState) {
     }
     out.push("- **Captured:** ${s.captured_at}\n")
     out.push("- **Blood topic repos:** ${format_u64_commas(s.blood_topic_repos)}\n")
-    out.push("- **Blood `package.blood` manifests:** ${format_u64_commas(s.blood_package_manifests)}\n")
-    out.push("- **Blood `.blood` source files (`namespace`):** ${format_u64_commas(s.blood_source_files)}\n")
+    out.push("- **Blood `package.blood` manifests:** ${search_count(s.blood_package_manifests)}\n")
+    out.push("- **Blood `.blood` source files (`namespace`):** ${search_count(s.blood_source_files)}\n")
     out.push("- **Share of baseline regular repos:** ${format_fixed(s.blood_repo_share_ppm, 3)} ppm\n")
     out.push("- **Blood repos vs Rust repos:** ${format_fixed(s.blood_vs_rust_pct, 4)}%\n")
     out.push("- **Catalog Blood purity:** ${format_fixed(s.catalog_blood_pct, 2)}% (${format_bytes(s.catalog_blood_bytes)} Blood vs ${format_bytes(s.catalog_regular_bytes)} regular)\n")
@@ -235,8 +240,8 @@ pub fn render_share_report(state: GrimoireState) -> str {
     }
     out.push("Global GitHub Census (${s.captured_at}):\n")
     out.push("  Blood repos (topic:blood-lang):     ${format_u64_commas(s.blood_topic_repos)}\n")
-    out.push("  Blood package.blood manifests:      ${format_u64_commas(s.blood_package_manifests)}\n")
-    out.push("  Blood .blood files (namespace):     ${format_u64_commas(s.blood_source_files)}\n")
+    out.push("  Blood package.blood manifests:      ${search_count(s.blood_package_manifests)}\n")
+    out.push("  Blood .blood files (namespace):     ${search_count(s.blood_source_files)}\n")
     out.push("  Share vs baseline regular repos:    ${format_fixed(s.blood_repo_share_ppm, 3)} ppm\n")
     out.push("  Blood repos vs Rust repos:          ${format_fixed(s.blood_vs_rust_pct, 4)}%\n")
     out.push("  Delta vs previous snapshot:         ${describe_share_delta(s, prev)}\n")

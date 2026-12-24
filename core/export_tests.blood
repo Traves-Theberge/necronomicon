@@ -39,6 +39,9 @@ test "renders grimoire markdown, skill, and share report" {
     let rep = render_share_report(state)
     assert rep.contains("1,647,379")
     assert rep.contains("90.91%")
+
+    state.latest_share = .Some(compute_share_snapshot(state.projects, 190, 0, 0, [], 1_700_000_000, "", true, "code search unavailable"))
+    assert render_grimoire_md(state).contains("manifests:** not measured")
 }
 
 test "state json round-trips cleanly" {

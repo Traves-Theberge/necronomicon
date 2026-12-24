@@ -402,7 +402,7 @@ pub fn fetch_blood_census(cfg: GitHubConfig, projects: Vec<core.Project>, now_ep
             .None => {
                 partial = true
                 if !note.is_empty() { note.push("; ") }
-                note.push("code search package.blood rate-limited")
+                note.push("code search for package.blood unavailable")
             }
         }
         match fetch_total_count(cfg, "/search/code?q=extension:blood+namespace&per_page=1") {
@@ -410,7 +410,7 @@ pub fn fetch_blood_census(cfg: GitHubConfig, projects: Vec<core.Project>, now_ep
             .None => {
                 partial = true
                 if !note.is_empty() { note.push("; ") }
-                note.push("code search extension:blood rate-limited")
+                note.push("code search for .blood files unavailable")
             }
         }
     } else {
