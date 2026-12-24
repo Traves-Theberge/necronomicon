@@ -6,7 +6,8 @@ const el = (tag, props = {}, ...kids) => {
   node.append(...kids)
   return node
 }
-const root = new URL('../', location.href)
+// The published copy is only files, so it sends live requests to the hosted server.
+const root = new URL(document.documentElement.dataset.api ?? '../', location.href)
 document.documentElement.classList.add('live')
 for (const node of $$('.tabs, .copy, .plate-foot, .find, .menu')) node.hidden = false
 

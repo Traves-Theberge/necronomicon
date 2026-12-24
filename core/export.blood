@@ -157,12 +157,13 @@ pub fn render_agent_skill_md() -> str {
     out.push("## Categories\n\n")
     for c in Category.all() { out.push("- `${c.slug()}`: ${c.title()}\n") }
     out.push("\n## Without MCP\n\n")
-    out.push("The same data is published as JSON. No key is needed, and `$PUBLISHED_URL/openapi.json` describes every address.\n\n")
-    out.push("- `$PUBLISHED_URL/api/v1/words/json.json`: the 25 projects closest to one word, here `json`. Start here. Keep those whose `category` is `charms` for libraries. Status 404 means no project has the word, so try another.\n")
-    out.push("- `$PUBLISHED_URL/api/v1/libraries.json`: every library, best ranked first.\n")
-    out.push("- `$PUBLISHED_URL/api/v1/projects/{id}.json`: the full record for an `id` from a list.\n\n")
+    out.push("The same data is a JSON API. No key is needed, and `$HOSTED_URL/openapi.json` describes every address.\n\n")
+    out.push("- `$HOSTED_URL/api/v1/search?q=json+parser&category=charms`: libraries that match every word. Start here.\n")
+    out.push("- `$HOSTED_URL/api/v1/compare?ids=owner/one,owner/two`: 2 to 5 projects side by side.\n")
+    out.push("- `$HOSTED_URL/api/v1/projects/{id}.json`: the full record for an `id` from a list.\n\n")
+    out.push("Status 429 means too many requests: wait for the seconds in `Retry-After`. If the server is down, `$PUBLISHED_URL/api/v1/words/json.json` lists the 25 projects closest to one word, here `json`.\n\n")
     out.push("The command-line tool answers too: `necronomicon search WORD --category charms`, `necronomicon inspect owner/repo`, `necronomicon share`. It reads local data, so run `necronomicon sync` first.\n\n")
-    out.push("To connect over MCP, add `necronomicon mcp --remote` as a stdio server. It reads the published index, so there is nothing to sync. ${if RELEASE_IS_OUT { "Downloads for Linux, Mac and Windows are at $DOWNLOADS_URL, or run `docker run -i --rm $DOCKER_IMAGE`." } else { "The steps to install it, with or without Docker, are at $PUBLISHED_URL/api/#install." }}\n")
+    out.push("To connect over MCP, add the server at `$HOSTED_URL/mcp`. There is nothing to install. For an agent that only starts programs, add `necronomicon mcp --remote` as a stdio server. ${if RELEASE_IS_OUT { "Downloads for Linux, Mac and Windows are at $DOWNLOADS_URL, or run `docker run -i --rm $DOCKER_IMAGE`." } else { "The steps to install it, with or without Docker, are at $PUBLISHED_URL/api/#install." }}\n")
     out
 }
 

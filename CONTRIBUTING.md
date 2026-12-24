@@ -29,6 +29,10 @@ The [README](README.md#cli-usage) shows how to sync a few projects and build the
 
 For anything large, open an issue first so we can agree on the direction.
 
+## The public server
+
+It runs the Docker image behind nginx. [`deploy/README.md`](deploy/README.md) explains how to set it up, update it and check it. Its address is `HOSTED_URL` in `core/api.blood`, and is also written in the README.
+
 ## Publish a release
 
 Maintainers only. Set `VERSION` in `core/model.blood` and merge it, then push a matching tag:

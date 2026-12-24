@@ -3,6 +3,9 @@ namespace core
 
 /// Where the public website and its JSON files are published, without a trailing slash.
 pub const PUBLISHED_URL: str = "https://sxnzs.github.io/necronomicon"
+/// Where the server answers the API, search and MCP, without a trailing slash.
+/// TODO(#7): put the real address here and in README.md before merging. CI fails until then.
+pub const HOSTED_URL: str = "https://necronomicon.example.com"
 /// The Blood version this project builds with, as in the workflows.
 pub const BLOOD_VERSION: str = "0.0.21"
 
@@ -261,10 +264,10 @@ pub fn api_paths(state: GrimoireState) -> Vec<str> {
     out
 }
 
-/// Renders the document at a site-relative `path`. `live` adds the endpoints only a running server has.
+/// Renders the document at a site-relative `path`. `live` is false for the published files, whose description points at the hosted server.
 pub fn render_api_path(state: GrimoireState, path: str, base_url: str, live: bool) -> Option<str> {
     match path {
-        "openapi.json" => return .Some(render_openapi_json(base_url, live)),
+        "openapi.json" => return .Some(render_openapi_json(if live { base_url } else { HOSTED_URL })),
         "grimoire.json" => return .Some(render_grimoire_json(state)),
         "api/v1/projects.json" => return .Some(render_project_list(state, state.projects, base_url)),
         "api/v1/libraries.json" => {

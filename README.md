@@ -24,6 +24,8 @@
 
 ## Install
 
+You do not need this to use the [API](#public-api) or [MCP](#mcp-integration).
+
 Use Docker on any computer. Without it, Necronomicon runs on Linux (x86-64 and ARM64), Macs with Apple silicon, and Windows 10 or 11 (x86-64).
 
 ### With Docker
@@ -156,21 +158,43 @@ Each sync adds and refreshes up to `--limit` repositories (default 25), so the c
 
 ## Public API
 
-Every library and project is published as JSON. No key is needed. The [API page](https://sxnzs.github.io/necronomicon/api/) lists the addresses, and [`openapi.json`](https://sxnzs.github.io/necronomicon/openapi.json) (OpenAPI 3.2.1) describes every field.
+Search, compare and read every library and project as JSON. No key is needed. The [API page](https://necronomicon.example.com/api/) lists the addresses, and [`openapi.json`](https://necronomicon.example.com/openapi.json) (OpenAPI 3.2.1) describes every field.
 
 ```sh
-curl https://sxnzs.github.io/necronomicon/api/v1/words/json.json                 # projects for one word
-curl https://sxnzs.github.io/necronomicon/api/v1/libraries.json                  # every library
-curl https://sxnzs.github.io/necronomicon/api/v1/projects/orhun/batatui.json     # one project
+curl "https://necronomicon.example.com/api/v1/search?q=json+parser&category=charms"          # libraries that match every word
+curl "https://necronomicon.example.com/api/v1/compare?ids=orhun/batatui,kaumnen/uq"           # projects side by side
+curl https://necronomicon.example.com/api/v1/projects/orhun/batatui.json                      # one project
 ```
 
-All of this is plain files on GitHub Pages, rewritten every six hours, so no server is needed.
+Too many requests get status 429, with the seconds to wait in `Retry-After`.
 
-`necronomicon serve` is optional. It answers the same addresses on your own computer, and adds `/api/v1/search`, `/api/v1/compare` and MCP over HTTP at `/mcp`. It reads local data, or the published index with `--remote`, and never shows Discord authors or message text. To open it to others with `--bind-all`, put it behind a proxy that handles HTTPS and rate limits, because it has neither.
+Everything except search and compare is also plain files on GitHub Pages, rewritten every six hours, at `https://sxnzs.github.io/necronomicon/api/v1/`. They keep working when the server is down.
+
+`necronomicon serve` answers the same addresses on your own computer. It reads local data, or the published index with `--remote`, and never shows Discord authors or message text. [`deploy/`](deploy/README.md) explains how the public server runs.
 
 ## MCP Integration
 
-[Install Necronomicon](#install), then add it to your agent, which starts it by itself. It reads the published index, so there is nothing to sync.
+Add the hosted server to your agent. There is nothing to install. In Claude Code (`--scope user` makes the tools work in all your projects):
+
+```sh
+claude mcp add --scope user --transport http necronomicon https://necronomicon.example.com/mcp
+```
+
+In Cursor, paste this into the MCP settings. VS Code calls the outer key `servers`, and also needs `"type": "http"`. In Claude Desktop, add the address as a custom connector.
+
+```json
+{
+  "mcpServers": {
+    "necronomicon": { "url": "https://necronomicon.example.com/mcp" }
+  }
+}
+```
+
+**Check it:** restart your agent. `claude mcp list` should show `necronomicon` as connected. Then ask for something, such as "find me a Blood library for parsing JSON".
+
+### On your own computer
+
+This is optional. It reads the published index, so there is nothing to sync, and it works when the server is down. [Install Necronomicon](#install) first.
 
 **Claude Code**, with one of these. `--scope user` makes the tools work in all your projects.
 
@@ -201,15 +225,7 @@ claude mcp add --scope user necronomicon '--' "$PWD\out\necronomicon.exe" mcp --
 
 Without Docker, set `command` to the program's full path and `args` to `["mcp", "--remote"]`. On Windows, double the backslashes in the path.
 
-**Check it:** restart your agent. `claude mcp list` should show `necronomicon` as connected. Then ask for something, such as "find me a Blood library for parsing JSON".
-
-Without Docker, leave out `--remote` to use your own data, after running `sync` once. To connect to a running `necronomicon serve` instead:
-
-```sh
-claude mcp add --scope user --transport http necronomicon http://127.0.0.1:8787/mcp
-```
-
-The server speaks MCP 2026-07-28, 2025-11-25 and 2025-06-18.
+Without Docker, leave out `--remote` to use your own data, after running `sync` once. The server speaks MCP 2026-07-28, 2025-11-25 and 2025-06-18.
 
 Exposed tools:
 

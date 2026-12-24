@@ -9,6 +9,7 @@
 - `core/api_page.blood` renders the API reference from the OpenAPI description, so describe endpoints and fields there, not in the page. `site/reference.css` and `site/reference.js` style and drive it, and it must stay readable without scripts.
 - Escape all third-party text with `html_escape`, and keep Discord authors and message text out of public files.
 - `core/api.blood` renders every public JSON document for both the published site and `necronomicon serve`. When a field changes, change `core/openapi.blood` with it; `core/api_tests.blood` fails if they differ. Within `/api/v1`, only add fields.
+- `HOSTED_URL` in `core/api.blood` is the public server, which the docs lead with. `PUBLISHED_URL` is GitHub Pages, the source of the index and the fallback. `deploy/` sets the server up, and `deploy/check.py` checks it.
 - `app/serve.blood` answers only from `core.public_state`, never from raw local state.
 - `render_agent_skill_md` in `core/export.blood` is the skill agents get from the website, `get_skill` and `skill://necronomicon/SKILL.md`. `core/tools.blood` holds every MCP tool's name, title and wording, for the server, that skill and the API page. When how to use a tool changes, change the skill's steps too. Keep index data out of it, so its digest stays stable.
 - Never log or embed API tokens in errors or outputs.

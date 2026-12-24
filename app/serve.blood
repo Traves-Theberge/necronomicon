@@ -4,6 +4,10 @@ namespace app
 const MAX_REQUEST_BYTES: u64 = 65_536
 const MAX_ASSET_BYTES: u64 = 8_388_608
 const LOCAL_TTL_SECS: i64 = 30
+/// Slow or idle clients are cut off, so they cannot use up the memory.
+const MAX_CONNECTIONS: u64 = 512
+const IDLE_MS: u64 = 30_000
+const READ_PROGRESS_MS: u64 = 10_000
 const ANY_ADDRESS: u32 = 0
 const JSON: str = "application/json"
 
@@ -131,7 +135,7 @@ pub fn answer_get(cfg: ServeConfig, path: str, query: str) -> Reply needs { std.
     let rel = path[1..path.len()]
     if rel == "api" { return Reply { status: 308, content_type: "text/plain", body: [], location: "${cfg.base_url}/api/" } }
     if rel == "api/" { return text_reply(200, "text/html; charset=utf-8", core.render_api_page(cfg.index.state, cfg.base_url, true)) }
-    if rel == "openapi.json" { return text_reply(200, "application/vnd.oai.openapi+json", core.render_openapi_json(cfg.base_url, true)) }
+    if rel == "openapi.json" { return text_reply(200, "application/vnd.oai.openapi+json", core.render_openapi_json(cfg.base_url)) }
     if asset_reply(cfg, rel) is .Some(found) { return found }
     if !cfg.index.error.is_empty() { return problem(503, "Service Unavailable", "The index could not be loaded. Try again in a minute.") }
     let state = cfg.index.state
@@ -249,7 +253,8 @@ pub fn run_serve(move cfg: ServeConfig, port: u16, bind_all: bool) -> u8
     std.sys.Stdio.eprintln("Serving ${cfg.index.state.projects.len()} projects at ${cfg.base_url} (API: /api/, MCP: /mcp)")
     let options = http.ServeOptions {
         addr: if bind_all { ANY_ADDRESS } else { http.LOOPBACK },
-        config: http.Config { max_body: MAX_REQUEST_BYTES },
+        config: http.Config { max_body: MAX_REQUEST_BYTES, idle_ms: IDLE_MS, read_progress_ms: READ_PROGRESS_MS },
+        max_conns: MAX_CONNECTIONS,
     }
     provide { PublicApp(move cfg) } {
         try {
