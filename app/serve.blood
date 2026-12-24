@@ -15,6 +15,8 @@ pub struct ServeConfig {
     pub site_dir: str = "site",
 }
 
+priv fn search_params() -> Vec<str> { ["q", "category", "license", "min_stars", "has_release", "pure_only", "limit", "offset"] }
+
 /// An answer before it becomes an `http.Response`.
 pub struct Reply {
     pub status: u16,
@@ -38,6 +40,15 @@ priv fn problem(status: u16, title: str, detail: str) -> Reply {
     text_reply(status, "application/problem+json", w.finish())
 }
 
+priv fn bad_request(detail: str) -> Reply { problem(400, "Bad Request", detail) }
+
+/// A whole number from a query, or `None` when `value` is not one from `low` to `high`.
+priv fn number_in(value: str, low: u64, high: u64) -> Option<u64> {
+    let parsed: Option<u64> = try std.text.parse_u64(value)
+    let .Some(n) = parsed else { return .None }
+    if n < low || n > high { .None } else { .Some(n) }
+}
+
 priv fn search_reply(cfg: ServeConfig, query: str) -> Reply {
     let .Ok(pairs) = (try http.parse_query_pairs(query)) else { return problem(400, "Bad Request", "The query string is malformed.") }
     let s = core.Search { limit: 25 }
@@ -46,50 +57,52 @@ priv fn search_reply(cfg: ServeConfig, query: str) -> Reply {
             "q" => s.query = std.text.trim(value),
             "category" => {
                 s.category = core.Category.parse(value)
-                if s.category is .None { return problem(400, "Bad Request", "category must be daemons, spells, charms, gates, relics or tomes.") }
+                if s.category is .None { return bad_request(core.unknown_category_text(value)) }
             }
             "pure_only" => {
-                if value != "true" && value != "false" { return problem(400, "Bad Request", "pure_only must be true or false.") }
+                if value != "true" && value != "false" { return bad_request("pure_only must be true or false, not ${core.quoted(value)}.") }
                 s.pure_only = value == "true"
             }
             "has_release" => {
-                if value != "true" && value != "false" { return problem(400, "Bad Request", "has_release must be true or false.") }
+                if value != "true" && value != "false" { return bad_request("has_release must be true or false, not ${core.quoted(value)}.") }
                 s.has_release = value == "true"
             }
             "license" => s.license = std.text.trim(value),
             "min_stars" => {
-                let parsed: Option<u64> = try std.text.parse_u64(value)
-                let .Some(n) = parsed else { return problem(400, "Bad Request", "min_stars must be a whole number.") }
+                let .Some(n) = number_in(value, 0, u64.MAX) else { return bad_request("min_stars must be a whole number, 0 or more, not ${core.quoted(value)}.") }
                 s.min_stars = n
             }
             "limit" => {
-                s.limit = (try std.text.parse_u64(value)).ok() ?? 0
-                if s.limit == 0 || s.limit > 100 { return problem(400, "Bad Request", "limit must be from 1 to 100.") }
+                let .Some(n) = number_in(value, 1, 100) else { return bad_request("limit must be a whole number from 1 to 100, not ${core.quoted(value)}. For more, read on with offset.") }
+                s.limit = n
             }
-            _ => {}
+            "offset" => {
+                let .Some(n) = number_in(value, 0, u64.MAX) else { return bad_request("offset must be a whole number, 0 or more, not ${core.quoted(value)}.") }
+                s.offset = n
+            }
+            _ => return bad_request(core.unknown_name_text("parameter", key, search_params())),
         }
     }
-    if s.query.is_empty() || s.query.len() > 200 { return problem(400, "Bad Request", "q must have from 1 to 200 characters.") }
-    let items = core.find_projects(cfg.index.state.projects, s)
-    text_reply(200, JSON, core.render_project_list(cfg.index.state, items, cfg.base_url))
+    if s.query.is_empty() { return bad_request("q is required: one to three words for what you need, such as ${cfg.base_url}/api/v1/search?q=json") }
+    if s.query.len() > 200 { return bad_request("q is too long. Use one to three words, 200 characters at most.") }
+    text_reply(200, JSON, core.render_found(cfg.index.state, core.find_explained(cfg.index.state.projects, s), cfg.base_url))
 }
 
 priv fn compare_reply(cfg: ServeConfig, query: str) -> Reply {
     let .Ok(pairs) = (try http.parse_query_pairs(query)) else { return problem(400, "Bad Request", "The query string is malformed.") }
-    let items: Vec<core.Project> = []
-    let asked = 0u64
+    let ids: Vec<str> = []
     for (key, value) in pairs {
-        if key != "ids" { continue }
-        for id in std.text.split(value, ",") {
-            asked += 1
-            if asked > 5 { break }
-            let .Some(p) = core.find_project(cfg.index.state.projects, id) else {
-                return problem(404, "Not Found", core.not_found_text(cfg.index.state.projects, id))
-            }
-            items.push(p)
+        if key != "ids" { return bad_request(core.unknown_name_text("parameter", key, ["ids"])) }
+        for part in std.text.split(value, ",") {
+            let id = core.repo_id(part)
+            if !id.is_empty() { core.add_unique_str(mut ids, id) }
         }
     }
-    if asked < 2 || asked > 5 { return problem(400, "Bad Request", "ids must list 2 to 5 projects as owner/repo, separated by commas.") }
+    if ids.len() < 2 || ids.len() > 5 { return bad_request("ids must list 2 to 5 different projects as owner/repo, separated by commas, such as ids=owner/one,owner/two. You sent ${ids.len()}.") }
+    let missing = core.missing_projects_text(cfg.index.state.projects, ids)
+    if !missing.is_empty() { return problem(404, "Not Found", missing) }
+    let items: Vec<core.Project> = []
+    for id in ids { if core.find_project(cfg.index.state.projects, id) is .Some(p) { items.push(p) } }
     text_reply(200, JSON, core.render_comparison_json(cfg.index.state, items))
 }
 
@@ -131,10 +144,29 @@ pub fn answer_get(cfg: ServeConfig, path: str, query: str) -> Reply needs { std.
         _ => {}
     }
     if core.render_api_path(state, rel, cfg.base_url, true) is .Some(body) { return text_reply(200, JSON, body) }
+    not_found_reply(cfg, rel)
+}
+
+/// Says what to ask for instead of `rel`.
+priv fn not_found_reply(cfg: ServeConfig, rel: str) -> Reply {
+    let state = cfg.index.state
+    let (base, bare) = (cfg.base_url.clone(), if rel.ends_with("/") { rel[0..rel.len() - 1].clone() } else { rel.clone() })
+    for near in [bare.clone(), "$bare.json"] {
+        if near != rel && core.render_api_path(state, near, base, true).is_some() { return problem(404, "Not Found", "Nothing is here. Did you mean $base/$near?") }
+    }
     if rel.starts_with("api/v1/projects/") && rel.ends_with(".json") {
         return problem(404, "Not Found", core.not_found_text(state.projects, rel["api/v1/projects/".len()..rel.len() - 5]))
     }
-    problem(404, "Not Found", "Nothing is here. See ${cfg.base_url}/openapi.json for every address.")
+    if rel.starts_with("api/v1/words/") {
+        return problem(404, "Not Found", "No project has this word. Use one plain word in lowercase, such as $base/api/v1/words/json.json, or $base/api/v1/search?q=json+parser for several.")
+    }
+    if rel.starts_with("api/v1/categories/") {
+        let slug = std.text.replace(bare["api/v1/categories/".len()..bare.len()].clone(), ".json", "")
+        if core.Category.parse(slug) is .Some(c) { return problem(404, "Not Found", "Nothing is here. Did you mean $base/api/v1/categories/${c.slug()}.json?") }
+        let text = core.unknown_category_text(slug)
+        return problem(404, "Not Found", "$text The address looks like $base/api/v1/categories/charms.json.")
+    }
+    problem(404, "Not Found", "Nothing is here. To search, use $base/api/v1/search?q=json. $base/openapi.json lists every address, and $base/api/ explains them.")
 }
 
 /// Web pages may call `/mcp` only from this server, the published site or this computer. Programs send no Origin.
@@ -169,9 +201,18 @@ priv layer PublicApp(move start: ServeConfig): http.App needs { std.sys.Fs, std.
     }
 
     fn handle(mut req: http.Request) -> http.Response {
-        if http.unmatched_response(req) is .Some(res) { return res }
-        let (now_epoch, _) = now_epoch_and_iso()
         let path = std.text.from_utf8_lossy(req.path())
+        if http.unmatched_response(req) is .Some(res) {
+            let help = if path == "/mcp" {
+                "This is an MCP endpoint, which takes POST only. Connect an MCP client to it, or read /api/#mcp for the setup."
+            } else {
+                "This address only answers GET. The index is read-only."
+            }
+            let reply = if res.status == 405 { problem(405, "Method Not Allowed", help) } else { problem(res.status, "Not Found", "Nothing is here. /openapi.json lists every address.") }
+            res.body = http.Response.bytes(reply.status, reply.body.clone()).body
+            return res.with_content_type(reply.content_type).with_header("X-Content-Type-Options", "nosniff").with_header("Cache-Control", "no-store")
+        }
+        let (now_epoch, _) = now_epoch_and_iso()
         let query = std.text.from_utf8_lossy(req.query())
         let is_mcp = req.route_id() == 1
         let reply = std.sync.Shared.with_mutex<ServeConfig, Reply>(shared, |mut cfg: ServeConfig| -> Reply {
@@ -192,8 +233,8 @@ priv layer PublicApp(move start: ServeConfig): http.App needs { std.sys.Fs, std.
             .with_header("X-Content-Type-Options", "nosniff")
         if !reply.location.is_empty() { res = res.with_header("Location", reply.location) }
         if is_mcp { return res.with_header("Cache-Control", "no-store") }
-        // Anyone's web page may read the public index. A minute of caching keeps style edits quick to see.
-        res.with_header("Access-Control-Allow-Origin", "*").with_header("Cache-Control", "public, max-age=60")
+        // Anyone's web page may read the public index. A minute of caching keeps style edits quick to see, and errors are never kept.
+        res.with_header("Access-Control-Allow-Origin", "*").with_header("Cache-Control", if reply.status >= 400 { "no-store" } else { "public, max-age=60" })
     }
 }
 

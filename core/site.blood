@@ -35,7 +35,6 @@ fn push_head(mut out: str) {
     out.push("<meta name=\"description\" content=\"A living index of projects written in the Blood language, ranked by how much people love them.\">\n")
     out.push("<meta name=\"theme-color\" content=\"#0d0910\">\n<link rel=\"canonical\" href=\"$SITE_URL\">\n")
     out.push("<meta property=\"og:title\" content=\"Necronomicon\">\n<meta property=\"og:description\" content=\"The most loved projects written in Blood, how they look, and how they move.\">\n<meta property=\"og:url\" content=\"$SITE_URL\">\n")
-    out.push("<link rel=\"service-desc\" type=\"application/vnd.oai.openapi+json\" href=\"openapi.json\">\n")
     out.push("<link rel=\"icon\" href=\"favicon.svg\">\n<link rel=\"preload\" href=\"fonts/jacquard-24.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>\n")
     out.push("<link rel=\"stylesheet\" href=\"style.css\">\n<link rel=\"modulepreload\" href=\"scene.js\">\n<script type=\"module\" src=\"swarm.js\"></script>\n</head>\n")
 }
@@ -43,8 +42,7 @@ fn push_head(mut out: str) {
 fn push_hero(mut out: str, state: GrimoireState) {
     out.push("<header class=\"hero\" id=\"top\">\n<canvas id=\"swarm\" aria-hidden=\"true\"></canvas>\n<div class=\"hero-text\">\n")
     out.push("<h1>Necronomicon</h1>\n<p class=\"lead\">A living index of projects written in <a href=\"https://blood-lang.org\">Blood</a>. Each insect is one of them, and the biggest are the most loved.</p>\n")
-    out.push("<p class=\"synced\">${plural(state.projects.len(), "project", "projects")}, last updated <time datetime=\"${html_escape(state.last_sync_at)}\">${html_escape(short_time(state.last_sync_at))}</time></p>\n")
-    out.push("<nav class=\"doors\" aria-label=\"For programs and agents\"><a href=\"api/\">API reference</a> <a href=\"api/#mcp\">Connect over MCP</a> <a href=\"openapi.json\">openapi.json</a></nav>\n</div>\n")
+    out.push("<p class=\"synced\">${plural(state.projects.len(), "project", "projects")}, last updated <time datetime=\"${html_escape(state.last_sync_at)}\">${html_escape(short_time(state.last_sync_at))}</time></p>\n</div>\n")
     out.push("<nav class=\"chapters\" aria-label=\"Chapters\">\n")
     for c in Category.all() {
         let count = search_projects(state.projects, "", .Some(c), false, 0).len()
@@ -186,7 +184,7 @@ pub fn render_site_html(state: GrimoireState) -> str {
     push_library(mut out, state)
     push_chapters(mut out, state)
     push_share(mut out, state)
-    out.push("<section id=\"agents\">\n<h2>Give it to your agent</h2>\n<p class=\"intro\">Pull library data from the <a href=\"api/\">public API</a>, described in <a href=\"openapi.json\">OpenAPI</a>, or <a href=\"api/#mcp\">connect over MCP</a>. The same index also comes as files an agent can read: <a href=\"GRIMOIRE.md\">GRIMOIRE.md</a>, <a href=\"grimoire.json\">grimoire.json</a> and <a href=\"SKILL.md\">SKILL.md</a>.</p>\n</section>\n</main>\n")
-    out.push("<footer>\n<p>Chapters, looks and motion are guessed from each project's own words, so some land in odd places. Names, pictures and descriptions belong to their authors.</p>\n<p><a href=\"api/\">Use the API</a>, <a href=\"$REPO_URL/issues/new?template=add-project.yml\">add a missing project</a>, <a href=\"$REPO_URL/blob/main/CONTRIBUTING.md\">help build this</a>, or read the <a href=\"$REPO_URL\">source on GitHub</a>.</p>\n</footer>\n</body>\n</html>\n")
+    out.push("<section id=\"agents\">\n<h2>Give it to your agent</h2>\n<p class=\"intro\">The same index comes as files an agent can read: <a href=\"GRIMOIRE.md\">GRIMOIRE.md</a>, <a href=\"grimoire.json\">grimoire.json</a> and <a href=\"SKILL.md\">SKILL.md</a>. The <a href=\"$REPO_URL\">command-line tool</a> also runs as an MCP server.</p>\n</section>\n</main>\n")
+    out.push("<footer>\n<p>Chapters, looks and motion are guessed from each project's own words, so some land in odd places. Names, pictures and descriptions belong to their authors.</p>\n<p><a href=\"$REPO_URL/issues/new?template=add-project.yml\">Add a missing project</a>, <a href=\"$REPO_URL/blob/main/CONTRIBUTING.md\">help build this</a>, or read the <a href=\"$REPO_URL\">source on GitHub</a>.</p>\n</footer>\n</body>\n</html>\n")
     out
 }

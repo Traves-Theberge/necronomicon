@@ -24,7 +24,7 @@
 
 ## Install
 
-You need the [Blood toolchain](https://blood-lang.org/) v0.0.19. Tested on Linux ARM64.
+You need the [Blood toolchain](https://blood-lang.org/) v0.0.21. Tested on Linux ARM64.
 
 ```sh
 git clone https://github.com/sxnzs/necronomicon.git
@@ -83,7 +83,7 @@ Each sync adds and refreshes up to `--limit` repositories (default 25), so the c
 - **Chapters** are assigned by keyword from the name, description and topics, so some projects land in an odd one.
 - **Look and motion** are matched from words in the README, and previews are only taken from images hosted on GitHub.
 - **Discord** needs a bot that has been invited to the server, can read both channels, and has the Message Content intent turned on. The first poll reads the latest 100 messages of each channel. Later polls continue from there and recount reactions on the latest 100. Live polling has only been tested against a stub.
-- Names, descriptions and Discord excerpts come from third parties. The exports and MCP server tell agents to treat them as data, not instructions.
+- Names, descriptions and topics come from third parties. The exports and MCP server tell agents to treat them as data, not instructions.
 
 ## Environment Variables
 
@@ -98,17 +98,14 @@ Each sync adds and refreshes up to `--limit` repositories (default 25), so the c
 Every library and project is published as JSON. No key is needed. The [API page](https://sxnzs.github.io/necronomicon/api/) lists the addresses, and [`openapi.json`](https://sxnzs.github.io/necronomicon/openapi.json) (OpenAPI 3.2.1) describes every field.
 
 ```sh
-curl https://sxnzs.github.io/necronomicon/api/v1/libraries.json
-curl https://sxnzs.github.io/necronomicon/api/v1/projects/orhun/batatui.json
+curl https://sxnzs.github.io/necronomicon/api/v1/words/json.json                 # projects for one word
+curl https://sxnzs.github.io/necronomicon/api/v1/libraries.json                  # every library
+curl https://sxnzs.github.io/necronomicon/api/v1/projects/orhun/batatui.json     # one project
 ```
 
-`necronomicon serve` answers the same addresses, and adds `/api/v1/search`, `/api/v1/compare` and MCP over HTTP at `/mcp`. It reads local data, or the published index with `--remote`, and never shows Discord authors or message text.
+All of this is plain files on GitHub Pages, rewritten every six hours, so no server is needed.
 
-To host it, put it behind a proxy that handles HTTPS and rate limits. It has neither.
-
-```sh
-./out/necronomicon serve --remote --bind-all --port 8787 --public-url https://api.example.com
-```
+`necronomicon serve` is optional. It answers the same addresses on your own computer, and adds `/api/v1/search`, `/api/v1/compare` and MCP over HTTP at `/mcp`. It reads local data, or the published index with `--remote`, and never shows Discord authors or message text. To open it to others with `--bind-all`, put it behind a proxy that handles HTTPS and rate limits, because it has neither.
 
 ## MCP Integration
 
@@ -128,16 +125,16 @@ Other clients (Pi, OpenCode, Antigravity) take the same command and arguments. T
 
 Exposed tools:
 
-- `search_tome`: find projects by what they do, such as `json parser`
-- `consult_grimoire`: list the top projects, overall or in one category
-- `inspect_entity`: get one project's full record, with its clone address and `blood pkg add` command
-- `compare_entities`: put 2 to 5 projects side by side
-- `summon_latest`: list new and rising projects
-- `summon_beloved`: list the most popular projects and how they look
-- `blood_share`: compare Blood with other languages on GitHub
+- `search_projects`: find projects by what they do, such as `json parser`
+- `list_projects`: list the top projects, overall or in one category
+- `get_project`: get one project's full record, with its clone address and `blood pkg add` command
+- `compare_projects`: put 2 to 5 projects side by side
+- `list_new_projects`: list new and rising projects
+- `list_popular_projects`: list the most popular projects and how they look
+- `compare_languages`: compare Blood with other languages on GitHub
 - `get_skill`: teach an agent to use all of these
 
-Searching matches every word, in any order and ending. `search_tome` and `consult_grimoire` filter by category, license, stars, releases and share of Blood.
+Searching matches every word, in any order and ending. `search_projects` and `list_projects` filter by category, license, stars, releases and share of Blood.
 
 `get_skill` teaches an agent how to use the rest: it returns the same `SKILL.md` that the website publishes. Clients that support the MCP [skills extension](https://modelcontextprotocol.io/extensions/skills/overview) find it through `skills/list`, at `skill://necronomicon/SKILL.md`.
 

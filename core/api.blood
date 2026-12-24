@@ -76,7 +76,7 @@ priv fn write_strings(mut w: std.json.Writer, name: str, values: Vec<str>) {
     w.end_array()
 }
 
-/// What `summon_beloved` is about: how popular a project is, and how it looks.
+/// What `list_popular_projects` is about: how popular a project is, and how it looks.
 priv fn write_popularity_fields(mut w: std.json.Writer, p: Project) {
     w.field_u64("popularity", p.love())
     w.field_u64("discord_reactions", p.reactions())
@@ -99,6 +99,7 @@ pub fn write_project_detail(mut w: std.json.Writer, p: Project) {
     write_summary_fields(mut w, p)
     w.field_str("clone_url", "https://github.com/${p.full_name}.git")
     field_opt_str(mut w, "add_command", add_command(p))
+    field_opt_str(mut w, "package_name", p.package_name)
     w.field_str("default_branch", p.default_branch)
     w.field_str("category_reason", p.category_reason)
     w.field_u64("forks", p.forks)
@@ -135,15 +136,31 @@ priv fn begin_document(mut w: std.json.Writer, state: GrimoireState) {
     w.field_str("notice", UNTRUSTED_TEXT_NOTICE)
 }
 
-/// Renders a list of projects, best first.
+/// Writes how much of the matches this answer holds, and where the next page starts.
+pub fn write_page_fields(mut w: std.json.Writer, found: Found) {
+    w.field_u64("count", found.items.len())
+    w.field_u64("total", found.total)
+    match found.next_offset() {
+        .Some(n) => w.field_u64("next_offset", n),
+        .None => w.field_null("next_offset"),
+    }
+    field_opt_str(mut w, "hint", found.hint)
+}
+
+/// Renders a whole list of projects, best first.
 pub fn render_project_list(state: GrimoireState, items: Vec<Project>, base_url: str) -> str {
+    render_found(state, Found { items: items.clone(), total: items.len() }, base_url)
+}
+
+/// Renders one page of matches.
+pub fn render_found(state: GrimoireState, found: Found, base_url: str) -> str {
     let w = std.json.Writer.new()
     begin_document(mut w, state)
-    w.field_u64("count", items.len())
+    write_page_fields(mut w, found)
     w.field_str("detail_url_template", "$base_url/api/v1/projects/{id}.json")
     w.key("projects")
     w.begin_array()
-    for p in items { write_project_summary(mut w, p) }
+    for p in found.items { write_project_summary(mut w, p) }
     w.end_array()
     w.end_object()
     w.finish()
@@ -169,7 +186,7 @@ priv fn field_measured(mut w: std.json.Writer, name: str, n: u64) {
 
 priv fn write_adoption(mut w: std.json.Writer, s: BloodShareSnapshot) {
     w.begin_object()
-    w.field_str("captured_at", s.captured_at)
+    field_opt_str(mut w, "captured_at", s.captured_at)
     w.field_u64("blood_repos", s.blood_topic_repos)
     field_measured(mut w, "blood_package_files", s.blood_package_manifests)
     field_measured(mut w, "blood_source_files", s.blood_source_files)
@@ -232,6 +249,7 @@ pub fn api_paths(state: GrimoireState) -> Vec<str> {
     for p in state.projects {
         if is_safe_segment(p.owner) && is_safe_segment(p.name) { out.push("api/v1/projects/${p.key()}.json") }
     }
+    for w in index_words(state.projects) { out.push("api/v1/words/$w.json") }
     out
 }
 
@@ -257,6 +275,10 @@ pub fn render_api_path(state: GrimoireState, path: str, base_url: str, live: boo
             }
         }
         return .None
+    }
+    if stem.starts_with("api/v1/words/") {
+        let .Some(found) = find_by_word(state.projects, stem["api/v1/words/".len()..stem.len()]) else { return .None }
+        return .Some(render_found(state, found, base_url))
     }
     if stem.starts_with("api/v1/projects/") {
         let .Some(p) = find_project(state.projects, stem["api/v1/projects/".len()..stem.len()]) else { return .None }

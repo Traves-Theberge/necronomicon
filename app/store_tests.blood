@@ -43,10 +43,13 @@ test "mcp server handles initialize, tools/list, and tools/call" {
         assert (init_rep ?? "").contains("necronomicon")
 
         let list_rep = handle_mcp_line(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#, mut ix, 100)
-        assert (list_rep ?? "").contains("summon_latest")
-        assert (list_rep ?? "").contains("blood_share")
+        assert (list_rep ?? "").contains("list_new_projects")
+        assert (list_rep ?? "").contains("compare_languages")
 
-        let call_rep = handle_mcp_line(r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"consult_grimoire","arguments":{"category":"daemons"}}}"#, mut ix, 100)
+        assert !(list_rep ?? "").contains("summon_latest")
+        let call_rep = handle_mcp_line(r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_projects","arguments":{"category":"daemons"}}}"#, mut ix, 100)
+        let old_rep = handle_mcp_line(r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"consult_grimoire","arguments":{"category":"daemons"}}}"#, mut ix, 100)
+        assert old_rep == call_rep
         assert (call_rep ?? "").contains("sxnzs/bloodborne")
 
         let note_rep = handle_mcp_line(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#, mut ix, 100)
@@ -67,6 +70,8 @@ test "site export writes the API without private Discord text" {
         assert std.sys.Fs.read_text("/site/openapi.json")?.contains("3.2.1")
         assert std.sys.Fs.read_text("/site/api/index.html")?.contains("--remote")
         assert std.sys.Fs.read_text("/site/api/v1/libraries.json")?.contains("orhun/codec")
+        assert std.sys.Fs.read_text("/site/api/v1/words/parser.json")?.contains("orhun/codec")
+        assert std.sys.Fs.read_text("/site/404.html")?.contains("/api/v1/words/json.json")
         assert !std.sys.Fs.read_text("/site/api/v1/projects/orhun/codec.json")?.contains("secret-")
     }
 }

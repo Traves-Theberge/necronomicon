@@ -18,7 +18,7 @@ Chapters are guessed from keywords in a project's name, description and topics. 
 
 ## Change the code
 
-You need the [Blood toolchain](https://blood-lang.org/) v0.0.19.
+You need the [Blood toolchain](https://blood-lang.org/) v0.0.21.
 
 1. Fork the repository and make a branch.
 2. Make your change. [`AGENTS.md`](AGENTS.md) has the project's rules, for people and agents alike.

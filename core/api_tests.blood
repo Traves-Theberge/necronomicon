@@ -7,7 +7,8 @@ priv fn sample_state() -> GrimoireState {
     lib.last_synced_epoch = 1_700_000_000
     lib.stars = 9
     lib.has_package_blood = true
-    lib.latest_release = "v1.2.0"
+    lib.package_name = "codec"
+    lib.package_ref = "tag=v1.2.0"
     lib.blood_bytes = 900
     lib.regular_bytes = 100
     lib.discord_mentions.push(DiscordMention {
@@ -60,7 +61,7 @@ test "openapi describes exactly the fields the documents have" {
     assert same_fields(one.get("project")?, summary, .Some(schema_props(spec, "ProjectDetail", true)?))?
 
     let detail = schema_props(spec, "ProjectDetail", true)?
-    assert json_str(one.get("project")?, "add_command", "") == "blood pkg add https://github.com/Orhun/Codec.git --tag=v1.2.0"
+    assert json_str(one.get("project")?, "add_command", "") == "blood pkg add https://github.com/Orhun/Codec.git --tag=v1.2.0 --name=codec"
     let both = std.json.Value.parse(render_comparison_json(state, state.projects))?
     assert same_fields(both, schema_props(spec, "Comparison", false)?, .None)?
     assert same_fields(both.get("projects")?.at(0)?, summary, .Some(detail))?
@@ -82,7 +83,7 @@ test "published spec leaves out server-only search" {
 test "every listed path renders without private Discord text" {
     let state = sample_state()
     let paths = api_paths(state)
-    assert paths.len() == 11
+    assert paths.contains("api/v1/words/parser.json") && !paths.contains("api/v1/words/a.json")
     for path in paths {
         let body = render_api_path(state, path, PUBLISHED_URL, false) ?? ""
         assert !body.is_empty()
@@ -91,6 +92,8 @@ test "every listed path renders without private Discord text" {
     }
     assert render_api_path(state, "api/v1/projects/no/such.json", "", false).is_none()
     assert render_api_path(state, "api/v1/categories/nope.json", "", false).is_none()
+    assert (render_api_path(state, "api/v1/words/parsing.json", "", false) ?? "").contains("orhun/codec")
+    assert render_api_path(state, "api/v1/words/zebra.json", "", false).is_none()
 }
 
 test "unsafe names never become paths" {
@@ -100,7 +103,7 @@ test "unsafe names never become paths" {
     assert !is_safe_segment("a/b")
     let state = GrimoireState {}
     state.projects.push(Project.candidate("..", "evil", "manual", 1))
-    assert api_paths(state).len() == 10
+    for path in api_paths(state) { assert !path.contains("..") }
 }
 
 test "published index round-trips" {
@@ -120,12 +123,12 @@ test "the reference page covers every operation and model" {
         let page = render_api_page(state, "https://x.test", live)
         let spec = std.json.Value.parse(render_openapi_json("https://x.test", live))?
         let paths = spec.get("paths")?
-        for path in keys_of(paths) {
+        for path in json_keys(paths) {
             let id = json_str(paths.get(path)?.get("get")?, "operationId", "")
             assert page.contains("<section class=\"op\" id=\"$id\">")
             assert page.contains("href=\"#$id\"")
         }
-        for name in keys_of(spec.get("components")?.get("schemas")?) { assert page.contains("id=\"model-$name\"") }
+        for name in json_keys(spec.get("components")?.get("schemas")?) { assert page.contains("id=\"model-$name\"") }
         assert page.contains("/mcp") == live
     }
 }

@@ -57,8 +57,33 @@ test "search filters and refuses bad parameters" {
         for miss in ["q=parser&min_stars=99", "q=parser&license=GPL-3.0", "q=parser&has_release=true"] {
             assert body_of(answer_get(cfg, "/api/v1/search", miss)).contains("\"count\":0")
         }
+        let past = body_of(answer_get(cfg, "/api/v1/search", "q=parser&offset=1"))
+        assert past.contains("\"count\":0,\"total\":1,\"next_offset\":null")
+        for (lost, near) in [
+            ("/api/v1/categories/libraries.json", "/api/v1/categories/charms.json?"),
+            ("/api/v1/categories/Charms", "/api/v1/categories/charms.json?"),
+            ("/api/v1/categories/nope.json", "charms (libraries)"),
+            ("/api/v1/libraries", "/api/v1/libraries.json?"),
+            ("/api/v1/projects/orhun/codec/", "/api/v1/projects/orhun/codec.json?"),
+            ("/api/v1/projects/orhun/codek.json", "Orhun/Codec"),
+            ("/api/v1/", "/openapi.json"),
+        ] {
+            let r = answer_get(cfg, lost, "")
+            assert r.status == 404 && body_of(r).contains(near)
+        }
         assert body_of(answer_get(cfg, "/api/v1/search", "q=nothing+here")).contains("\"count\":0")
-        for bad in ["", "q=", "q=a&limit=0", "q=a&limit=101", "q=a&category=nope", "q=a&pure_only=maybe", "q=a&has_release=1", "q=a&min_stars=-1"] {
+        for (bad, says) in [
+            ("q=a&limt=3", "Did you mean limit?"),
+            ("query=json", "Did you mean q?"),
+            ("q=a&limit=abc", "from 1 to 100, not \\\"abc\\\""),
+            ("q=a&category=nope", "charms (libraries)"),
+        ] {
+            let r = answer_get(cfg, "/api/v1/search", bad)
+            assert r.status == 400 && body_of(r).contains(says)
+        }
+        assert body_of(answer_get(cfg, "/api/v1/search", "q=parser&min_stars=99")).contains("Without min_stars 99: 1.")
+        assert body_of(answer_get(cfg, "/api/v1/search", "q=parser")).contains("\"hint\":null")
+        for bad in ["", "q=", "q=a&limit=0", "q=a&limit=101", "q=a&category=nope", "q=a&pure_only=maybe", "q=a&has_release=1", "q=a&min_stars=-1", "q=a&offset=x"] {
             assert answer_get(cfg, "/api/v1/search", bad).status == 400
         }
     }
@@ -82,17 +107,17 @@ test "mcp over http follows the current protocol" {
     assert core.json_str(found, "resultType", "") == "complete"
     assert core.json_str(found, "cacheScope", "") == "public"
 
-    let call = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"search_tome\",\"arguments\":{\"query\":\"parser\",\"category\":\"charms\"},$META}}"
-    let good = answer_mcp_post(cfg, .None, modern("tools/call", .Some("search_tome")), call)
+    let call = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"search_projects\",\"arguments\":{\"query\":\"parser\",\"category\":\"charms\"},$META}}"
+    let good = answer_mcp_post(cfg, .None, modern("tools/call", .Some("search_projects")), call)
     assert good.status == 200
     let content = std.json.Value.parse(body_of(good))?.get("result")?.get("structuredContent")?
     assert core.json_u64(content, "count", 0) == 1
     assert core.json_str(content.get("projects")?.at(0)?, "id", "") == "orhun/codec"
     assert !body_of(good).contains("secret-")
     // The same name, sent the way clients encode names that are not plain ASCII.
-    assert answer_mcp_post(cfg, .None, modern("tools/call", .Some("=?base64?c2VhcmNoX3RvbWU=?=")), call).status == 200
+    assert answer_mcp_post(cfg, .None, modern("tools/call", .Some("=?base64?c2VhcmNoX3Byb2plY3Rz?=")), call).status == 200
 
-    for bad in [modern("tools/call", .Some("blood_share")), modern("tools/list", .Some("search_tome")), modern("tools/call", .None), McpHeaders {}] {
+    for bad in [modern("tools/call", .Some("compare_languages")), modern("tools/list", .Some("search_projects")), modern("tools/call", .None), McpHeaders {}] {
         let refused = answer_mcp_post(cfg, .None, bad, call)
         assert refused.status == 400
         assert body_of(refused).contains("-32020")
@@ -159,15 +184,29 @@ priv fn json_failed(r: std.json.Value) -> bool { core.json_bool(r, "isError", tr
 
 test "tools explain a wrong call well enough to fix it" {
     let cfg = sample_config()
-    let (no_repo, hint) = use_tool(cfg, "inspect_entity", "{\"repo\":\"codec\"}")?
+    let (no_repo, hint) = use_tool(cfg, "get_project", "{\"repo\":\"codec\"}")?
     assert no_repo && hint.contains("Did you mean Orhun/Codec?")
-    let (no_query, why) = use_tool(cfg, "search_tome", "{}")?
+    let (no_query, why) = use_tool(cfg, "search_projects", "{}")?
     assert no_query && why.contains("query is required")
-    let (too_few, count) = use_tool(cfg, "compare_entities", "{\"repos\":[\"orhun/codec\"]}")?
+    for (args, says) in [
+        ("{\"q\":\"json\"}", "Did you mean query?"),
+        ("{\"query\":\"json\",\"limit\":\"5\"}", "limit must be a whole number"),
+        ("{\"query\":\"json\",\"category\":\"nope\"}", "charms (libraries)"),
+    ] {
+        let (refused, text) = use_tool(cfg, "search_projects", args)?
+        assert refused && text.contains(says)
+    }
+    let lost = answer_mcp_post(cfg, .None, McpHeaders {}, r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"search_project"}}"#)
+    assert body_of(lost).contains("Did you mean search_projects?")
+    let (_, filtered) = use_tool(cfg, "search_projects", "{\"query\":\"parser\",\"min_stars\":50}")?
+    assert filtered.contains("Without min_stars 50: 1.")
+    let (too_few, count) = use_tool(cfg, "compare_projects", "{\"repos\":[\"orhun/codec\"]}")?
     assert too_few && count.contains("2 to 5")
-    let (unknown, near) = use_tool(cfg, "compare_entities", "{\"repos\":[\"orhun/codec\",\"nobody/codec\"]}")?
+    let (same_twice, _) = use_tool(cfg, "compare_projects", "{\"repos\":[\"orhun/codec\",\"Orhun/Codec\"]}")?
+    assert same_twice
+    let (unknown, near) = use_tool(cfg, "compare_projects", "{\"repos\":[\"orhun/codec\",\"nobody/codec\"]}")?
     assert unknown && near.contains("Orhun/Codec")
-    let (failed, record) = use_tool(cfg, "inspect_entity", "{\"repo\":\"https://github.com/Orhun/Codec.git\"}")?
+    let (failed, record) = use_tool(cfg, "get_project", "{\"repo\":\"https://github.com/Orhun/Codec.git\"}")?
     assert !failed && record.contains("Clone:     https://github.com/Orhun/Codec.git") && record.contains("License:   MIT")
 }
 
@@ -182,10 +221,10 @@ test "compare answers over the API and MCP" {
         let list = std.json.Value.parse(body_of(both))?.get("projects")?
         assert list.len() == 2 && core.json_str(list.at(0)?, "id", "") == "nina/toml"
         assert answer_get(cfg, "/api/v1/compare", "ids=nina/toml").status == 400
-        assert answer_get(cfg, "/api/v1/compare", "").status == 400
+        for bad in ["", "ids=", "ids=,", "ids=nina/toml,Nina/TOML"] { assert answer_get(cfg, "/api/v1/compare", bad).status == 400 }
         let lost = answer_get(cfg, "/api/v1/compare", "ids=nina/toml,no/codec")
         assert lost.status == 404 && body_of(lost).contains("Orhun/Codec")
-        let (failed, table) = use_tool(cfg, "compare_entities", "{\"repos\":[\"nina/toml\",\"orhun/codec\"]}")?
+        let (failed, table) = use_tool(cfg, "compare_projects", "{\"repos\":[\"nina/toml\",\"orhun/codec\"]}")?
         assert !failed && table.starts_with("| | nina/toml | Orhun/Codec |") && table.contains("TOML / parser")
     }
 }
@@ -210,7 +249,7 @@ test "mcp still serves clients that open with initialize" {
     assert answer_mcp_post(cfg, .None, McpHeaders {}, r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).status == 202
     let list = answer_mcp_post(cfg, .None, McpHeaders { version: .Some("2025-06-18") }, r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#)
     assert list.status == 200
-    let wrong = answer_mcp_post(cfg, .None, McpHeaders {}, r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"search_tome","arguments":{"query":"a","category":"nope"}}}"#)
+    let wrong = answer_mcp_post(cfg, .None, McpHeaders {}, r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"search_projects","arguments":{"query":"a","category":"nope"}}}"#)
     assert body_of(wrong).contains("\"isError\":true")
 }
 
@@ -244,7 +283,9 @@ test "the routing table compiles and reaches each handler" {
         provide { PublicApp(sample_config()) } {
             assert http.call(.Get, "/api/v1/libraries.json").status == 200
             assert http.call(.Get, "/").status == 200
-            assert http.call(.Get, "/mcp").status == 405
+            let wrong_way = http.call(.Get, "/mcp")
+            assert wrong_way.status == 405 && wrong_way.content_type == "application/problem+json"
+            assert wrong_way.headers.contains("Allow: POST") && wrong_way.headers.contains("no-store")
             let list = r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#
             assert http.call(.Post, "/mcp", "", list).status == 200
             assert http.call(.Post, "/api/v1/libraries.json").status == 405

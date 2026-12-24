@@ -44,12 +44,10 @@ find.addEventListener('input', () => {
   const want = find.value.trim().toLowerCase()
   let hits = 0
   for (const group of $$('.rail-group')) {
-    let shown = 0
-    for (const a of $$('a', group)) {
-      const hit = `${a.textContent} ${a.dataset.find ?? ''}`.toLowerCase().includes(want)
-      a.parentElement.hidden = !hit
-      shown += hit
-    }
+    const found = $$('a', group).filter(a => `${a.textContent} ${a.dataset.find ?? ''}`.toLowerCase().includes(want))
+    // An item stays while it, or a tool under it, matches.
+    for (const item of $$('li', group)) item.hidden = !found.some(a => item.contains(a))
+    const shown = found.length
     group.hidden = !shown
     hits += shown
   }
@@ -72,13 +70,14 @@ document.addEventListener('keydown', e => {
 })
 
 const parts = links.map(a => [a, document.getElementById(a.hash.slice(1))]).filter(p => p[1])
-let current, waiting = false
+let current, chosen, waiting = false
 function mark() {
   waiting = false
-  const line = innerHeight * 0.3
+  // Just under where a link lands, so the part you chose is the one marked.
+  const line = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) + 40
   const atEnd = scrollY > 0 && innerHeight + scrollY >= document.documentElement.scrollHeight - 2
   const passed = parts.filter(([, part]) => part.getBoundingClientRect().top <= line)
-  const now = (atEnd ? parts.at(-1) : passed.at(-1) ?? parts[0])[0]
+  const now = chosen ?? (atEnd ? parts.at(-1) : passed.at(-1) ?? parts[0])[0]
   if (now === current) return
   current?.removeAttribute('aria-current')
   now.setAttribute('aria-current', 'location')
@@ -89,6 +88,8 @@ function mark() {
 const soon = () => { if (!waiting) { waiting = true; requestAnimationFrame(mark) } }
 addEventListener('scroll', soon, { passive: true })
 addEventListener('resize', soon)
+// Parts near the end cannot reach the top, so a chosen link stays marked until the reader moves on.
+for (const type of ['wheel', 'touchmove', 'keydown', 'pointerdown']) addEventListener(type, () => { chosen = undefined }, { passive: true })
 mark()
 
 // A link to a model opens it.
@@ -133,13 +134,13 @@ function control(spec, p) {
 async function openTrial(id) {
   let doc
   try { doc = await loadSpec() } catch {
-    dialog.replaceChildren(el('h2', { id: 'trial-title', textContent: 'The description did not load' }), el('p', { textContent: 'Check your connection, close this and try again.' }), el('button', { className: 'try', textContent: 'Close', onclick: () => dialog.close() }))
+    dialog.replaceChildren(el('h2', { id: 'trial-title', textContent: 'The description did not load' }), el('p', { textContent: 'Check your connection, close this and try again.' }), el('button', { className: 'button main', textContent: 'Close', onclick: () => dialog.close() }))
     dialog.showModal()
     return
   }
   const [path, item] = Object.entries(doc.paths).find(([, i]) => i.get.operationId === id)
   const params = (item.get.parameters ?? []).map(p => ({ ...p, input: Object.assign(control(doc, p), { id: `trial-${p.name}`, required: !!p.required }) }))
-  const address = el('code'), send = el('button', { className: 'try', textContent: 'Send' })
+  const address = el('code'), send = el('button', { className: 'button main', textContent: 'Send' })
   const result = el('div', { className: 'result' })
   result.setAttribute('aria-live', 'polite')
   const build = () => {
@@ -182,7 +183,7 @@ async function openTrial(id) {
     send.disabled = false
     send.textContent = 'Send'
   })
-  const close = el('button', { type: 'button', className: 'close', textContent: 'Close', onclick: () => dialog.close() })
+  const close = el('button', { type: 'button', className: 'button small', textContent: 'Close', onclick: () => dialog.close() })
   dialog.replaceChildren(el('div', { className: 'trial-head' }, el('h2', { id: 'trial-title', textContent: item.get.summary }), close), form, result)
   build()
   dialog.showModal()
@@ -191,7 +192,7 @@ async function openTrial(id) {
 
 document.addEventListener('click', e => {
   const button = e.target.closest('button'), link = e.target.closest('#contents a')
-  if (link) drawer(false)
+  if (link) { chosen = link; drawer(false); mark() }
   if (link?.hash === location.hash) unfold()
   if (!button) return
   if (button.dataset.show) {

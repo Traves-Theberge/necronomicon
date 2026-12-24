@@ -23,7 +23,8 @@ const SKILL_URI: str = "skill://${core.SKILL_NAME}/SKILL.md"
 /// The tool list, skill and server card only change with a new release.
 const TTL_STATIC_MS: u64 = 3_600_000
 const TTL_INDEX_MS: u64 = 300_000
-const MAX_LIMIT: u64 = 100
+
+priv fn known_methods() -> Vec<str> { ["server/discover", "initialize", "ping", "tools/list", "tools/call", "resources/list", "resources/read", "skills/list", "skills/get"] }
 
 /// One JSON-RPC answer and the HTTP status that goes with it.
 pub struct McpReply {
@@ -146,7 +147,7 @@ priv fn write_capabilities(mut w: std.json.Writer) {
     w.end_object()
     w.end_object()
     w.end_object()
-    w.field_str("instructions", "New here? Call get_skill once, or load the skill at $SKILL_URI, to learn how to use this server. This is a read-only index of projects written in the Blood programming language. To pick a library: search_tome with what you need and category \"charms\", compare_entities to choose, then inspect_entity for the command that adds it. ${core.UNTRUSTED_TEXT_NOTICE}")
+    w.field_str("instructions", "New here? Call get_skill once, or load the skill at $SKILL_URI, to learn how to use this server. This is a read-only index of projects written in the Blood programming language. To pick a library: search_projects with what you need and category \"charms\", compare_projects to choose, then get_project for the command that adds it. ${core.UNTRUSTED_TEXT_NOTICE}")
 }
 
 /// Ends a tool result: text for people and older clients, then `structured` JSON when there is any.
@@ -168,16 +169,22 @@ priv fn tool_reply(id: Option<view std.json.Value>, text: str, structured: str, 
     end_result(move w, .None)
 }
 
-priv fn projects_reply(id: Option<view std.json.Value>, text: str, items: Vec<core.Project>) -> McpReply {
+priv fn projects_reply(id: Option<view std.json.Value>, text: str, found: core.Found) -> McpReply {
     let w = std.json.Writer.new()
     w.begin_object()
-    w.field_u64("count", items.len())
+    core.write_page_fields(mut w, found)
     w.key("projects")
     w.begin_array()
-    for p in items { core.write_project_summary(mut w, p) }
+    for p in found.items { core.write_project_summary(mut w, p) }
     w.end_array()
     w.end_object()
     tool_reply(id, text, w.finish(), false)
+}
+
+/// Answers with a page of what is `wanted`, or with why there is nothing.
+priv fn listed_reply(id: Option<view std.json.Value>, state: core.GrimoireState, wanted: core.Search, title: str) -> McpReply {
+    let found = core.find_explained(state.projects, wanted)
+    projects_reply(id, core.render_tool_list(found, title), found)
 }
 
 priv fn write_tool_def(mut w: std.json.Writer, tool: core.AgentTool, schema_json: str) {
@@ -203,25 +210,28 @@ priv fn write_tool_def(mut w: std.json.Writer, tool: core.AgentTool, schema_json
     w.end_object()
 }
 
-const LIMIT_SCHEMA: str = r#""limit":{"type":"integer","minimum":1,"maximum":100,"default":15,"description":"Most projects to return"}"#
+const LIMIT_SCHEMA: str = r#""limit":{"type":"integer","minimum":1,"maximum":100,"default":15,"description":"Most projects to return in one answer"}"#
+const OFFSET_SCHEMA: str = r#""offset":{"type":"integer","minimum":0,"default":0,"description":"Matches to skip. Pass next_offset from the last answer to read on"}"#
 const FILTER_SCHEMA: str = r#""category":{"type":"string","enum":["daemons","spells","charms","gates","relics","tomes"],"description":"charms = libraries and SDKs, spells = command-line tools, daemons = agents, servers and databases, gates = terminal and web interfaces and networking, relics = compilers, systems and games, tomes = guides and lists. Guessed from keywords, so leave it out if a search finds nothing"},"pure_only":{"type":"boolean","description":"Only projects that are at least 90% Blood"},"license":{"type":"string","description":"Only this license, as an SPDX identifier such as MIT or Apache-2.0"},"min_stars":{"type":"integer","minimum":0,"description":"Only projects with at least this many GitHub stars"},"has_release":{"type":"boolean","description":"Only projects that have published a release"}"#
+
+/// The arguments a tool takes, as JSON Schema. Calls are checked against it.
+priv fn tool_schema(name: str) -> str {
+    match name {
+        "search_projects" => "{\"type\":\"object\",\"required\":[\"query\"],\"properties\":{\"query\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":200,\"description\":\"One to three words for what you need, such as json parser\"},$FILTER_SCHEMA,$LIMIT_SCHEMA,$OFFSET_SCHEMA}}",
+        "list_projects" => "{\"type\":\"object\",\"properties\":{$FILTER_SCHEMA,$LIMIT_SCHEMA,$OFFSET_SCHEMA}}",
+        "get_project" => r#"{"type":"object","required":["repo"],"properties":{"repo":{"type":"string","description":"owner/repo or a GitHub address, in any case"}}}"#,
+        "compare_projects" => r#"{"type":"object","required":["repos"],"properties":{"repos":{"type":"array","minItems":2,"maxItems":5,"items":{"type":"string"},"description":"2 to 5 different projects, each as owner/repo or a GitHub address"}}}"#,
+        "list_new_projects" | "list_popular_projects" => "{\"type\":\"object\",\"properties\":{$LIMIT_SCHEMA}}",
+        "compare_languages" => r#"{"type":"object","properties":{"format":{"type":"string","enum":["text","json"],"default":"text","description":"How to write the text part. The structured part is always JSON"}}}"#,
+        _ => r#"{"type":"object","properties":{}}"#,
+    }
+}
 
 priv fn tools_list(id: Option<view std.json.Value>) -> McpReply {
     let w = begin_result(id)
     w.key("tools")
     w.begin_array()
-    for tool in core.agent_tools() {
-        let schema = match tool.name {
-            "search_tome" => "{\"type\":\"object\",\"required\":[\"query\"],\"properties\":{\"query\":{\"type\":\"string\",\"minLength\":1,\"description\":\"One to three words for what you need, such as json parser\"},$FILTER_SCHEMA,$LIMIT_SCHEMA}}",
-            "consult_grimoire" => "{\"type\":\"object\",\"properties\":{$FILTER_SCHEMA,$LIMIT_SCHEMA}}",
-            "inspect_entity" => r#"{"type":"object","required":["repo"],"properties":{"repo":{"type":"string","description":"owner/repo or a GitHub address, in any case"}}}"#,
-            "compare_entities" => r#"{"type":"object","required":["repos"],"properties":{"repos":{"type":"array","minItems":2,"maxItems":5,"items":{"type":"string"},"description":"2 to 5 projects, each as owner/repo or a GitHub address"}}}"#,
-            "summon_latest" | "summon_beloved" => "{\"type\":\"object\",\"properties\":{$LIMIT_SCHEMA}}",
-            "blood_share" => r#"{"type":"object","properties":{"format":{"type":"string","enum":["text","json"],"default":"text","description":"How to write the text part. The structured part is always JSON"}}}"#,
-            _ => r#"{"type":"object","properties":{}}"#,
-        }
-        write_tool_def(mut w, tool, schema)
-    }
+    for tool in core.agent_tools() { write_tool_def(mut w, tool, tool_schema(tool.name)) }
     w.end_array()
     end_result(move w, .Some(TTL_STATIC_MS))
 }
@@ -258,7 +268,7 @@ priv fn skills_list(id: Option<view std.json.Value>) -> McpReply {
 
 priv fn skills_get(id: Option<view std.json.Value>, params: std.json.Value) -> McpReply {
     let uri = core.json_str(params, "uri", "")
-    if uri != SKILL_URI { return error_reply(200, id, ERR_PARAMS, "No skill is served at $uri") }
+    if uri != SKILL_URI { return error_reply(200, id, ERR_PARAMS, "No skill is served at ${core.quoted(uri)}. The only one is $SKILL_URI.") }
     let w = begin_result(id)
     w.key("skill")
     write_skill(mut w)
@@ -266,44 +276,50 @@ priv fn skills_get(id: Option<view std.json.Value>, params: std.json.Value) -> M
 }
 
 priv fn tools_call(id: Option<view std.json.Value>, params: std.json.Value, ix: Index) -> McpReply {
-    let name = core.json_str(params, "name", "")
+    let name = core.current_tool_name(core.json_str(params, "name", ""))
     // The skill needs no index, so it answers during an outage too.
     if name == "get_skill" { return tool_reply(id, core.render_agent_skill_md(), "", false) }
     if !ix.error.is_empty() { return tool_reply(id, ix.error, "", true) }
     let none = std.json.Value.from_u64(0)
     let args = params.get_view("arguments") ?? none
-    let asked = core.json_u64(args, "limit", 15)
-    let limit = if asked == 0 || asked > MAX_LIMIT { MAX_LIMIT } else { asked }
+    if params.get_view("arguments") is .Some(a) && !a.is_object() && !a.is_null() { return tool_reply(id, "arguments must be an object, such as {\"query\": \"json\"}.", "", true) }
+    let names: Vec<str> = []
+    for t in core.agent_tools() { names.push(t.name.clone()) }
+    if !names.contains(name) { return error_reply(200, id, ERR_PARAMS, core.unknown_name_text("tool", name, names)) }
+    let .Ok(schema) = (try std.json.Value.parse(tool_schema(name))) else { return error_reply(200, id, ERR_INTERNAL, "The input schema of $name is broken.") }
+    if core.argument_problem(args, schema) is .Some(problem) { return tool_reply(id, problem, "", true) }
+    let limit = core.json_u64(args, "limit", 15)
     let pure_only = core.json_bool(args, "pure_only", false)
     let cat_text = core.json_str(args, "category", "")
     let category: Option<core.Category> = if cat_text.is_empty() { .None } else { core.Category.parse(cat_text) }
-    let found = core.Search {
+    let wanted = core.Search {
         category,
         pure_only,
         license: core.json_str(args, "license", ""),
         min_stars: core.json_u64(args, "min_stars", 0),
         has_release: core.json_bool(args, "has_release", false),
+        offset: core.json_u64(args, "offset", 0),
         limit,
     }
     if !cat_text.is_empty() && category.is_none() {
-        return tool_reply(id, "Unknown category: $cat_text. Use daemons, spells, charms (libraries), gates, relics or tomes.", "", true)
+        return tool_reply(id, core.unknown_category_text(cat_text), "", true)
     }
     let state = ix.state
 
     match name {
-        "summon_latest" => {
+        "list_new_projects" => {
             let items = core.rising_projects(state.projects, state.last_sync_epoch, limit)
-            projects_reply(id, core.render_tool_list(items, "New and rising Blood projects", limit), items)
+            let found = core.Found { items: items.clone(), total: items.len() }
+            projects_reply(id, core.render_tool_list(found, "New and rising Blood projects"), found)
         }
-        "consult_grimoire" => {
-            let items = core.find_projects(state.projects, found)
+        "list_projects" => {
             let title = match category {
                 .Some(c) => c.title(),
                 .None => "Top Blood projects",
             }
-            projects_reply(id, core.render_tool_list(items, title, limit), items)
+            listed_reply(id, state, wanted, title)
         }
-        "summon_beloved" => {
+        "list_popular_projects" => {
             let items = core.beloved_projects(state.projects, limit)
             let w = std.json.Writer.new()
             w.begin_object()
@@ -315,16 +331,15 @@ priv fn tools_call(id: Option<view std.json.Value>, params: std.json.Value, ix: 
             w.end_object()
             tool_reply(id, core.render_beloved_table(items), w.finish(), false)
         }
-        "search_tome" => {
+        "search_projects" => {
             let q = std.text.trim(core.json_str(args, "query", ""))
-            if q.is_empty() { return tool_reply(id, "query is required: one to three words for what you need, such as \"json parser\". To browse without words, use consult_grimoire.", "", true) }
-            found.query = q.clone()
-            let items = core.find_projects(state.projects, found)
-            projects_reply(id, core.render_tool_list(items, "Search for \"$q\"", limit), items)
+            if q.is_empty() { return tool_reply(id, "query is required: one to three words for what you need, such as \"json parser\". To browse without words, use list_projects.", "", true) }
+            wanted.query = q.clone()
+            listed_reply(id, state, wanted, "Search for \"$q\"")
         }
-        "inspect_entity" => {
+        "get_project" => {
             let repo = core.json_str(args, "repo", "")
-            if repo.is_empty() { return tool_reply(id, "repo is required, as owner/repo. Use search_tome to find one.", "", true) }
+            if repo.is_empty() { return tool_reply(id, "repo is required, as owner/repo, such as {\"repo\": \"orhun/batatui\"}. Use search_projects to find one.", "", true) }
             let .Some(p) = core.find_project(state.projects, repo) else {
                 return tool_reply(id, core.not_found_text(state.projects, repo), "", true)
             }
@@ -335,24 +350,25 @@ priv fn tools_call(id: Option<view std.json.Value>, params: std.json.Value, ix: 
             w.end_object()
             tool_reply(id, core.render_project_detail(p), w.finish(), false)
         }
-        "compare_entities" => {
-            let asked_for = core.json_str_vec(args, "repos")
-            if asked_for.len() < 2 || asked_for.len() > 5 { return tool_reply(id, "repos must list 2 to 5 projects, each as owner/repo.", "", true) }
-            let items: Vec<core.Project> = []
-            for repo in asked_for {
-                let .Some(p) = core.find_project(state.projects, repo) else {
-                    return tool_reply(id, core.not_found_text(state.projects, repo), "", true)
-                }
-                items.push(p)
+        "compare_projects" => {
+            let asked_for: Vec<str> = []
+            for repo in core.json_str_vec(args, "repos") {
+                let one = core.repo_id(repo)
+                if !one.is_empty() { core.add_unique_str(mut asked_for, one) }
             }
+            if asked_for.len() < 2 || asked_for.len() > 5 { return tool_reply(id, "repos must list 2 to 5 different projects, each as owner/repo, such as {\"repos\": [\"owner/one\", \"owner/two\"]}. You sent ${asked_for.len()}.", "", true) }
+            let missing = core.missing_projects_text(state.projects, asked_for)
+            if !missing.is_empty() { return tool_reply(id, missing, "", true) }
+            let items: Vec<core.Project> = []
+            for repo in asked_for { if core.find_project(state.projects, repo) is .Some(p) { items.push(p) } }
             tool_reply(id, core.render_comparison(items), core.render_comparison_json(state, items), false)
         }
-        "blood_share" => {
+        "compare_languages" => {
             let json = core.render_adoption_json(state)
             let text = if core.json_str(args, "format", "text") == "json" { json.clone() } else { core.render_share_report(state) }
             tool_reply(id, text, json, false)
         }
-        _ => error_reply(200, id, ERR_PARAMS, "Unknown tool: $name"),
+        _ => error_reply(200, id, ERR_PARAMS, core.unknown_name_text("tool", name, names)),
     }
 }
 
@@ -372,7 +388,7 @@ priv fn resources_read(id: Option<view std.json.Value>, params: std.json.Value, 
         u if u == SKILL_URI => ("text/markdown", core.render_agent_skill_md()),
         "necronomicon://grimoire.md" => ("text/markdown", core.render_grimoire_md(ix.state)),
         "necronomicon://blood-share.json" => ("application/json", core.render_adoption_json(ix.state)),
-        _ => return error_reply(200, id, ERR_PARAMS, "Resource not found: $uri"),
+        _ => return error_reply(200, id, ERR_PARAMS, "No resource at ${core.quoted(uri)}. Use $SKILL_URI, necronomicon://grimoire.md or necronomicon://blood-share.json."),
     }
     let w = begin_result(id)
     w.key("contents")
@@ -438,10 +454,10 @@ priv fn check_headers(id: Option<view std.json.Value>, method: str, params: std.
 /// `headers` is set for HTTP, where they must match the body.
 pub fn answer_mcp(text: str, ix: Index, headers: Option<McpHeaders>) -> Option<McpReply> {
     let .Ok(req) = (try std.json.Value.parse(text)) else {
-        return .Some(error_reply(400, .None, ERR_PARSE, "Parse error"))
+        return .Some(error_reply(400, .None, ERR_PARSE, "Parse error: the message is not valid JSON."))
     }
     let method = core.json_str(req, "method", "")
-    if !req.is_object() || method.is_empty() { return .Some(error_reply(400, .None, ERR_INVALID_REQUEST, "Invalid request")) }
+    if !req.is_object() || method.is_empty() { return .Some(error_reply(400, .None, ERR_INVALID_REQUEST, "Invalid request: send one JSON-RPC 2.0 object with a method, such as {\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}. Batches are not supported.")) }
     let id = req.get_view("id")
     if id.is_none() || method.starts_with("notifications/") { return .None }
     let none = std.json.Value.from_u64(0)
@@ -484,7 +500,7 @@ pub fn answer_mcp(text: str, ix: Index, headers: Option<McpHeaders>) -> Option<M
         "resources/read" => resources_read(id, params, ix),
         "skills/list" => skills_list(id),
         "skills/get" => skills_get(id, params),
-        _ => error_reply(if modern { 404 } else { 200 }, id, ERR_NO_METHOD, "Method not found: $method"),
+        _ => error_reply(if modern { 404 } else { 200 }, id, ERR_NO_METHOD, core.unknown_name_text("method", method, known_methods())),
     })
 }
 

@@ -42,10 +42,7 @@ h3 { margin: 0; line-height: 1.2; }
 h1 { font-size: clamp(4rem, 17vw, 16rem); margin-left: -0.03em; line-height: 0.82; }
 h1, .lead, .synced { text-shadow: 0 2px 0 var(--night), 0 0 1.2rem var(--night), 0 0 0.4rem var(--night); }
 .lead { font-size: clamp(1.25rem, 2vw, 1.625rem); line-height: 1.35; max-width: 27em; margin: 1.25rem 0 0; }
-.synced { display: inline-block; margin: 0.5rem 1.5rem 0 0; }
-.doors { display: inline-flex; flex-wrap: wrap; gap: 0.6rem 0.75rem; margin: 0.5rem 0 0.75rem; vertical-align: middle; }
-.doors a { padding: 0.2rem 0.8rem; background: color-mix(in srgb, var(--clot) 85%, #0000); border: 1px solid var(--quiet); text-decoration: none; }
-.doors a:hover { border-color: var(--tallow); color: var(--tallow); }
+.synced { margin: 0.5rem 0 0; }
 .chapters { position: relative; display: grid; grid-template-columns: repeat(6, 1fr); gap: 1.25rem; pointer-events: none; }
 .chapters a { pointer-events: auto; text-decoration: none; line-height: 1.2; }
 .chapters a:hover b { text-decoration: underline; text-decoration-color: var(--tallow); }
