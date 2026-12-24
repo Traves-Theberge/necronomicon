@@ -38,7 +38,6 @@ fn push_head(mut out: str) {
     out.push("<meta name=\"description\" content=\"A living index of projects written in the Blood language, ranked by how much people love them.\">\n")
     out.push("<meta name=\"theme-color\" content=\"#0d0910\">\n<link rel=\"canonical\" href=\"$SITE_URL\">\n")
     out.push("<meta property=\"og:title\" content=\"Necronomicon\">\n<meta property=\"og:description\" content=\"The most loved projects written in Blood, how they look, and how they move.\">\n<meta property=\"og:url\" content=\"$SITE_URL\">\n")
-    out.push("<link rel=\"service-desc\" type=\"application/vnd.oai.openapi+json\" href=\"openapi.json\">\n")
     out.push("<link rel=\"icon\" href=\"favicon.svg\">\n<link rel=\"preload\" href=\"fonts/jacquard-24.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>\n")
     out.push("<link rel=\"stylesheet\" href=\"style.css\">\n<link rel=\"modulepreload\" href=\"scene.js\">\n<script type=\"module\" src=\"swarm.js\"></script>\n<script type=\"module\" src=\"wall.js\"></script>\n<script type=\"module\" src=\"library.js\"></script>\n</head>\n")
 }
