@@ -42,6 +42,6 @@ The `Release` workflow builds for Linux, Mac and Windows, checks that each build
 After the first release:
 
 - Check that `docker pull ghcr.io/sxnzs/necronomicon` works without signing in. GitHub may start the package as private; if so, make it public in the package's settings.
-- Set `RELEASE_IS_OUT` in `core/api.blood` to true and remove the note under "Downloads" in the README, so people are sent to the downloads and the published image. In the README, also change the Docker commands to that image.
+- Set `RELEASE_IS_OUT` in `core/api.blood` to true, and take the "Downloads" section of the README out of its comment, so people are sent to the downloads and the published image. In the README, also change the Docker commands to that image.
 
 A new version of Blood needs a new version and checksums in both workflows and the `Dockerfile`, and `BLOOD_VERSION` in `core/api.blood`.

@@ -303,7 +303,7 @@ priv fn push_install(mut out: str) {
     let what = if RELEASE_IS_OUT {
         "<b>Get the program.</b> Pick Docker, or your system, and run the commands. Without Docker, run them in the folder where the program should live. All the files are on the <a href=\"$DOWNLOADS_URL\">downloads page</a>. You can also build it from source."
     } else {
-        "<b>Build the program.</b> Pick Docker, or your system, and run the commands. Without Docker, they set up <a href=\"https://github.com/anomalyco/blood#get-started\">Blood</a> first, so skip that part if you have it. Ready-made downloads are coming to the <a href=\"$DOWNLOADS_URL\">downloads page</a>."
+        "<b>Build the program.</b> Pick Docker, or your system, and run the commands. Without Docker, they set up <a href=\"https://github.com/anomalyco/blood#get-started\">Blood</a> first, so skip that part if you have it."
     }
     out.push("<li><p>$what</p></li>\n")
     out.push("<li><p><b>Check that it starts.</b> The command ending in <code>--help</code> lists what the program can do.</p></li>\n")
@@ -415,7 +415,7 @@ pub fn render_api_page(state: GrimoireState, base: str, live: bool) -> str {
     out.push("<h4>Three ways to use it today</h4>\n<ol class=\"steps\">\n")
     out.push("<li><p><b>Open a file.</b> Nothing to install. <a href=\"#findByWord\">Find projects by one word</a>, <a href=\"#listLibraries\">list every library</a>, or <a href=\"#getProject\">open one project</a>.</p></li>\n")
     out.push("<li><p><b>Connect your agent.</b> <a href=\"#install\">Install Necronomicon</a> and <a href=\"#mcp\">add it over MCP</a>. The agent can then search with several words, filter, and compare projects.</p></li>\n")
-    out.push("<li><p><b>Run it yourself.</b> <code>necronomicon serve --remote</code> gives you this whole site on your own computer, with ${if live { "<a href=\"#searchProjects\">search</a> and <a href=\"#compareProjects\">compare</a>" } else { "search and compare" }} added.</p></li>\n</ol>\n")
+    out.push("<li><p><b>Run it on your computer.</b> <code>necronomicon serve --remote</code> gives you this whole site at <code>http://127.0.0.1:8787</code>, with ${if live { "<a href=\"#searchProjects\">search</a> and <a href=\"#compareProjects\">compare</a>" } else { "search and compare" }} added.</p></li>\n</ol>\n")
     out.push("<p class=\"doors\"><a class=\"button main\" href=\"#findByWord\">Find a library</a> <a class=\"button\" href=\"#mcp\">Connect over MCP</a> <a class=\"button\" href=\"../openapi.json\" download=\"necronomicon-openapi.json\">Download openapi.json</a></p>\n")
     out.push("</div>\n<div class=\"shown\">\n")
     let shown = printed_base(base)
