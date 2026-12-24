@@ -135,6 +135,15 @@ test "the reference page covers every operation and model" {
     }
 }
 
+test "a page on someone's own computer prints the public address" {
+    let page = render_api_page(sample_state(), "http://127.0.0.1:8787", true)
+    assert page.contains("$PUBLISHED_URL/api/v1/libraries.json")
+    assert !page.contains("http://127.0.0.1:8787/api/v1/libraries.json")
+    assert page.contains("http://127.0.0.1:8787/api/v1/search") && !page.contains("$PUBLISHED_URL/api/v1/search")
+    assert page.contains("Read $PUBLISHED_URL/openapi.json")
+    assert render_api_page(sample_state(), "https://x.test", true).contains("https://x.test/api/v1/libraries.json")
+}
+
 test "the reference page escapes third-party text in its examples" {
     let state = sample_state()
     state.projects[0].description = "</code><script>alert(1)</script> \"quoted\" \\"

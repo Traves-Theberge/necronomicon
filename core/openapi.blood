@@ -1173,6 +1173,9 @@ const OPENAPI_UNAVAILABLE: str = r##"
         }
       },"##
 
+/// True for a path that only a running server answers.
+pub fn is_live_only(path: str) -> bool { OPENAPI_LIVE_PATHS.contains("\"$path\": {") }
+
 /// Renders `openapi.json` for the API at `base_url`. `live` adds searching and comparing.
 pub fn render_openapi_json(base_url: str, live: bool) -> str {
     let t = std.text.replace(OPENAPI_TEMPLATE, "__LIVE__", if live { OPENAPI_LIVE_PATHS } else { "" })
