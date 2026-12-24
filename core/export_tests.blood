@@ -1,0 +1,55 @@
+namespace core
+
+test "renders grimoire markdown, skill, and share report" {
+    let state = GrimoireState {
+        last_sync_epoch: 1_700_000_000,
+        last_sync_at: "2026-12-23T18:00:00Z",
+    }
+    let p = Project.candidate("orhun", "batatui", "discord", 1_700_000_000)
+    p.description = "TUI framework for Blood"
+    p.stars = 123
+    p.blood_bytes = 50_000
+    p.regular_bytes = 5_000
+    state.projects.push(p)
+    rank_projects(mut state.projects, 1_700_000_000)
+    state.latest_share = .Some(compute_share_snapshot(
+        state.projects,
+        190,
+        3232,
+        58240,
+        [LanguageCensusEntry { language: "Rust", repo_count: 1_647_379 }],
+        1_700_000_000,
+        "2026-12-23T18:00:00Z",
+        false,
+        "",
+    ))
+
+    let md = render_grimoire_md(state)
+    assert md.contains("NECRONOMICON")
+    assert md.contains("orhun/batatui")
+    assert md.contains("Blood vs. Regular Languages")
+    assert md.contains("Gates & Thresholds")
+
+    let skill = render_agent_skill_md()
+    assert skill.contains("name: necronomicon")
+    assert skill.contains("summon_latest")
+    assert md.contains(UNTRUSTED_TEXT_NOTICE)
+    assert skill.contains(UNTRUSTED_TEXT_NOTICE)
+
+    let rep = render_share_report(state)
+    assert rep.contains("1,647,379")
+    assert rep.contains("90.91%")
+}
+
+test "state json round-trips cleanly" {
+    let state = GrimoireState {
+        last_sync_epoch: 42,
+        last_sync_at: "2026-12-23T18:00:00Z",
+    }
+    state.projects.push(Project.candidate("sxnzs", "necronomicon", "manual", 42))
+    let encoded = encode_state_json(state)
+    let decoded = decode_state_json(encoded)?
+    assert decoded.last_sync_epoch == 42
+    assert decoded.projects.len() == 1
+    assert decoded.projects[0].full_name == "sxnzs/necronomicon"
+}

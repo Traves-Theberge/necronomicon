@@ -1,0 +1,178 @@
+// Lovecraftian Necronomicon (Kitab al-Azif) chapter metadata and deterministic classifier.
+namespace core
+
+/// Returns all six chapters of the Grimoire in display order.
+pub fn Category.all() -> Vec<Category> {
+    [.Daemons, .Spells, .Charms, .Gates, .Relics, .Tomes]
+}
+
+/// Canonical lowercase slug for `Category`.
+pub fn Category.slug(c: Category) -> str {
+    match c {
+        .Daemons => "daemons",
+        .Spells => "spells",
+        .Charms => "charms",
+        .Gates => "gates",
+        .Relics => "relics",
+        .Tomes => "tomes",
+    }
+}
+
+/// Parses a category slug or common alias.
+pub fn Category.parse(s: str) -> Option<Category> {
+    match ascii_lower(std.text.trim(s)) {
+        "daemons" | "daemon" | "demons" | "demon" | "entities" | "outer" => .Some(.Daemons),
+        "spells" | "spell" | "incantations" | "incantation" | "cli" => .Some(.Spells),
+        "charms" | "charm" | "seals" | "seal" | "wards" | "ward" | "libs" | "lib" => .Some(.Charms),
+        "gates" | "gate" | "portals" | "portal" | "thresholds" | "ui" | "net" => .Some(.Gates),
+        "relics" | "relic" | "artifacts" | "artifact" | "instruments" | "compilers" => .Some(.Relics),
+        "tomes" | "tome" | "lore" | "chronicles" | "docs" | "guides" => .Some(.Tomes),
+        _ => .None,
+    }
+}
+
+/// Human-readable chapter title.
+pub fn Category.title(c: Category) -> str {
+    match c {
+        .Daemons => "Daemons & Outer Entities",
+        .Spells => "Incantations & Spells",
+        .Charms => "Charms, Seals & Wards",
+        .Gates => "Gates & Thresholds",
+        .Relics => "Relics & Strange Instruments",
+        .Tomes => "Tomes & Chronicles",
+    }
+}
+
+/// Authentic Lovecraftian Necronomicon lore subtitle for the chapter.
+pub fn Category.lore_epigraph(c: Category) -> str {
+    match c {
+        .Daemons => "Agents, daemons, databases, and autonomous servants bound from beyond the veil.",
+        .Spells => "Invocations and formulas of command: CLIs, utilities, linters, and rites of automation.",
+        .Charms => "The Elder Sign and Powder of Ibn-Ghazi: libraries, codecs, wards, and verification kits.",
+        .Gates => "The Silver Key to Yog-Sothoth: TUIs, UIs, terminals, HTTP transports, and network portals.",
+        .Relics => "The Shining Trapezohedron and elder machinery: compilers, VMs, OS layers, GPU, audio, and games.",
+        .Tomes => "Al Azif and charts of Kadath: guides, awesome lists, specs, benchmarks, and research.",
+    }
+}
+
+priv fn is_word_byte(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
+}
+
+/// True when `kw` starts a word in the lowercase `haystack`. Keywords of up to four bytes must be
+/// the whole word (an `s` plural is allowed), so "ai" skips "painted" and "spec" skips "special".
+/// Longer keywords also match as a prefix, so "parse" finds "parser".
+priv fn contains_keyword(haystack: str, kw: str) -> bool {
+    let n = haystack.len()
+    let pos = 0u64
+    loop {
+        let found: Option<u64> = try std.text.find_from(haystack, kw, pos)
+        let .Some(at) = found else { return false }
+        let end = at + kw.len()
+        if at == 0 || !is_word_byte(haystack.byte(at - 1)) {
+            if kw.len() > 4 || end >= n || !is_word_byte(haystack.byte(end)) { return true }
+            if haystack.byte(end) == 's' && (end + 1 >= n || !is_word_byte(haystack.byte(end + 1))) { return true }
+        }
+        pos = end
+    }
+    false
+}
+
+priv fn score_keywords(haystack: str, keywords: [str], weight: u64, mut hits: Vec<str>) -> u64 {
+    let total = 0u64
+    for kw in keywords {
+        if contains_keyword(haystack, kw) {
+            total += weight
+            if hits.len() < 3 {
+                add_unique_str(mut hits, kw)
+            }
+        }
+    }
+    total
+}
+
+/// Classifies `p` into one of the six Necronomicon chapters and returns a concise reason.
+pub fn classify_project(p: Project) -> (Category, str) {
+    // Awesome lists describe every kind of project, so their keywords would point anywhere.
+    if ascii_lower(p.name).starts_with("awesome") {
+        return (.Tomes, "awesome list")
+    }
+    let hay = ascii_lower("${p.name} ${p.description} ")
+    for t in p.topics {
+        hay.push(ascii_lower(t))
+        hay.push(" ")
+    }
+
+    let h_daemons: Vec<str> = []
+    let s_daemons = score_keywords(hay, [
+        "agent", "mcp", "daemon", "server", "bot", "llm", "ai", "db", "database",
+        "sqlite", "postgres", "redis", "queue", "worker", "scheduler", "orchestrator",
+        "service", "assistant", "opencode", "bloodborne", "computer-use",
+    ], 3, mut h_daemons)
+
+    let h_spells: Vec<str> = []
+    let s_spells = score_keywords(hay, [
+        "cli", "tool", "utility", "grep", "find", "awk", "jq", "sed", "diff",
+        "lint", "linter", "fmt", "format", "script", "workflow", "shell", "cmd", "runner",
+        "build", "deploy", "sync", "tracker", "migrator",
+    ], 3, mut h_spells)
+
+    let h_charms: Vec<str> = []
+    let s_charms = score_keywords(hay, [
+        "lib", "library", "sdk", "pkg", "package", "parse", "parser", "codec", "json",
+        "toml", "yaml", "csv", "xml", "crypto", "tls", "auth", "oauth", "jwt",
+        "security", "hash", "bind", "binding", "ffi", "verify", "test", "testing", "mock", "fuzz",
+        "math", "regex", "fuzzy",
+    ], 3, mut h_charms)
+
+    let h_gates: Vec<str> = []
+    let s_gates = score_keywords(hay, [
+        "tui", "ui", "gui", "terminal", "term", "ratatui", "batatui", "http",
+        "grpc", "quic", "websocket", "net", "network", "proxy", "router", "web",
+        "browser", "editor", "ide", "lsp", "protocol", "ssh", "irc", "discord",
+        "chat", "window",
+    ], 3, mut h_gates)
+
+    let h_relics: Vec<str> = []
+    let s_relics = score_keywords(hay, [
+        "compiler", "vm", "interpreter", "programming language", "bytecode", "transpiler", "wasm", "llvm", "jit",
+        "os", "kernel", "driver", "embedded", "gpu", "shader", "wgsl", "3d",
+        "render", "engine", "audio", "synth", "game", "emulator", "simulator",
+        "cad", "voxel", "physics",
+    ], 3, mut h_relics)
+
+    let h_tomes: Vec<str> = []
+    let s_tomes = score_keywords(hay, [
+        "awesome", "book", "guide", "docs", "tutorial", "example", "examples",
+        "demo", "template", "starter", "benchmark", "bench", "experiment",
+        "experiments", "research", "spec", "rfc", "notes", "learn", "course",
+        "snippet", "snippets",
+    ], 3, mut h_tomes)
+
+    let best_cat: Category = .Tomes
+    let best_score = 0u64
+    let best_hits: Vec<str> = []
+
+    if s_daemons > best_score { best_cat = .Daemons; best_score = s_daemons; best_hits = h_daemons }
+    if s_spells > best_score { best_cat = .Spells; best_score = s_spells; best_hits = h_spells }
+    if s_charms > best_score { best_cat = .Charms; best_score = s_charms; best_hits = h_charms }
+    if s_gates > best_score { best_cat = .Gates; best_score = s_gates; best_hits = h_gates }
+    if s_relics > best_score { best_cat = .Relics; best_score = s_relics; best_hits = h_relics }
+    if s_tomes > best_score { best_cat = .Tomes; best_score = s_tomes; best_hits = h_tomes }
+
+    if best_score == 0 {
+        if p.has_workspace_blood {
+            return (.Spells, "has workspace.blood")
+        }
+        if p.has_package_blood {
+            return (.Charms, "has package.blood")
+        }
+        return (.Tomes, "default archive")
+    }
+    let joined = ""
+    for i in 0..best_hits.len() {
+        if i > 0 { joined.push(", ") }
+        joined.push(best_hits[i])
+    }
+    (best_cat, "matched: $joined")
+}

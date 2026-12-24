@@ -1,0 +1,94 @@
+namespace net
+
+test "enriches repo with git tree blood bytes and regular languages offline" {
+    let cfg = http.ClientStubConfig.empty()
+        .with_route(http.StubRoute.text(
+            .Get,
+            .Exact { path: "/repos/orhun/batatui" },
+            200,
+            r#"{"full_name":"orhun/batatui","name":"batatui","owner":{"login":"orhun"},"html_url":"https://github.com/orhun/batatui","description":"TUI library for Blood","default_branch":"main","stargazers_count":42,"forks_count":5,"watchers_count":10,"open_issues_count":1,"archived":false,"topics":["blood-lang","tui"],"pushed_at":"2026-12-20T00:00:00Z","license":{"spdx_id":"MIT"}}"#,
+        ))
+        .with_route(http.StubRoute.text(
+            .Get,
+            .Exact { path: "/repos/orhun/batatui/languages" },
+            200,
+            r#"{"Shell":1000}"#,
+        ))
+        .with_route(http.StubRoute.text(
+            .Get,
+            .Exact { path: "/repos/orhun/batatui/git/trees/main" },
+            200,
+            r#"{"truncated":false,"tree":[{"path":"package.blood","type":"blob","size":120},{"path":"src/app.blood","type":"blob","size":9000}]}"#,
+        ))
+        .with_route(http.StubRoute.text(
+            .Get,
+            .Exact { path: "/repos/orhun/batatui/releases" },
+            200,
+            r#"[{"tag_name":"v0.2.0"}]"#,
+        ))
+
+    provide { http.Client.Stub(move cfg) } {
+        let gh = GitHubConfig {}
+        let p = enrich_repo(gh, "orhun/batatui", .None, 1_798_000_000)?
+        assert p.full_name == "orhun/batatui"
+        assert p.stars == 42
+        assert p.blood_files == 2
+        assert p.blood_bytes == 9120
+        assert p.regular_bytes == 1000
+        assert p.has_package_blood
+        assert p.purity == .PureBlood
+        assert p.category == .Gates
+        assert p.latest_release == "v0.2.0"
+    }
+}
+
+test "polls discord channel messages offline" {
+    let cfg = http.ClientStubConfig.empty()
+        .with_route(http.StubRoute.text(
+            .Get,
+            .Exact { path: "/api/v10/channels/1585125223873908777/messages" },
+            200,
+            r#"[{"id":"500","content":"Look at https://github.com/anomalyco/blood","author":{"username":"abdul"},"timestamp":"2026-12-23T00:00:00Z","embeds":[]}]"#,
+        ))
+
+    provide { http.Client.Stub(move cfg) } {
+        let dc = DiscordConfig { bot_token: .Some("fake-token") }
+        let res = poll_channel(dc, "")?
+        assert res.messages_scanned == 1
+        assert res.newest_message_id == "500"
+        assert res.mentions.len() == 1
+        assert res.mentions[0].full_name == "anomalyco/blood"
+    }
+}
+
+test "discovery alternates starred and recent repos without duplicates" {
+    let starred: Vec<str> = ["a/top", "b/both", "c/third"]
+    let recent: Vec<str> = ["d/new", "B/Both"]
+    let got = interleave_unique(starred, recent)
+    assert got.len() == 4
+    assert got[0] == "a/top"
+    assert got[1] == "d/new"
+    assert got[2] == "b/both"
+    assert got[3] == "c/third"
+}
+
+test "each capped sync adds the next batch of repos" {
+    let cfg = http.ClientStubConfig.empty()
+        .with_route(http.StubRoute.text(
+            .Get,
+            .Exact { path: "/search/repositories" },
+            200,
+            r#"{"total_count":3,"items":[{"full_name":"a/one"},{"full_name":"b/two"},{"full_name":"c/three"}]}"#,
+        ))
+
+    provide { http.Client.Stub(move cfg) } {
+        let state = core.GrimoireState {}
+        let opts = SyncOptions { run_discord: false, run_census: false, max_repos: 2 }
+        let first = sync_grimoire(mut state, GitHubConfig {}, DiscordConfig {}, opts, 100, "2026-12-23T00:00:00Z")
+        assert first.discovered_repos == 2
+        assert state.projects.len() == 2
+        let second = sync_grimoire(mut state, GitHubConfig {}, DiscordConfig {}, opts, 200, "2026-12-23T00:01:00Z")
+        assert second.discovered_repos == 1
+        assert state.projects.len() == 3
+    }
+}

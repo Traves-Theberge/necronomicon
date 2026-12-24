@@ -1,0 +1,309 @@
+// Pure-Blood stdio MCP server (JSON-RPC 2.0) for Necronomicon.
+namespace app
+
+const MCP_PROTOCOL_VERSION: str = "2025-11-25"
+
+priv fn write_id(mut w: std.json.Writer, id: Option<view std.json.Value>) {
+    w.key("id")
+    match id {
+        .Some(v) => {
+            if v.as_i64() is .Some(n) {
+                w.i64(n)
+            } else if v.as_str() is .Some(s) {
+                w.str(s)
+            } else {
+                w.null()
+            }
+        }
+        .None => w.null(),
+    }
+}
+
+priv fn rpc_error_reply(id: Option<view std.json.Value>, code: i64, message: str) -> str {
+    let w = std.json.Writer.new()
+    w.begin_object()
+    w.field_str("jsonrpc", "2.0")
+    write_id(mut w, id)
+    w.key("error")
+    w.begin_object()
+    w.field_i64("code", code)
+    w.field_str("message", message)
+    w.end_object()
+    w.end_object()
+    w.finish()
+}
+
+priv fn rpc_text_tool_reply(id: Option<view std.json.Value>, text: str, is_error: bool) -> str {
+    let w = std.json.Writer.new()
+    w.begin_object()
+    w.field_str("jsonrpc", "2.0")
+    write_id(mut w, id)
+    w.key("result")
+    w.begin_object()
+    w.key("content")
+    w.begin_array()
+    w.begin_object()
+    w.field_str("type", "text")
+    w.field_str("text", text)
+    w.end_object()
+    w.end_array()
+    w.field_bool("isError", is_error)
+    w.end_object()
+    w.end_object()
+    w.finish()
+}
+
+priv fn write_tool_def(mut w: std.json.Writer, name: str, description: str, schema_json: str) {
+    w.begin_object()
+    w.field_str("name", name)
+    w.field_str("description", description)
+    try {
+        w.field_raw("inputSchema", schema_json)?
+    } catch {
+        std.json.Bad { .. } => {
+            w.key("inputSchema")
+            w.begin_object()
+            w.field_str("type", "object")
+            w.end_object()
+        }
+    }
+    w.end_object()
+}
+
+priv fn handle_tools_call(id: Option<view std.json.Value>, params: Option<view std.json.Value>, data_dir: str) -> str
+    needs { std.sys.Fs } {
+    let .Some(p) = params else {
+        return rpc_error_reply(id, -32602, "Missing params for tools/call")
+    }
+    let name = core.json_str(p, "name", "")
+    let args_opt = p.get_view("arguments")
+    let state = try { load_state(data_dir)? } catch {
+        e => return rpc_text_tool_reply(id, e.message, true)
+    }
+
+    let limit = match args_opt {
+        .Some(a) => core.json_u64(a, "limit", 15),
+        .None => 15u64,
+    }
+    let pure_only = match args_opt {
+        .Some(a) => core.json_bool(a, "pure_only", false),
+        .None => false,
+    }
+    let cat_opt: Option<core.Category> = match args_opt {
+        .Some(a) => {
+            let cs = core.json_str(a, "category", "")
+            if cs.is_empty() { .None } else { core.Category.parse(cs) }
+        }
+        .None => .None,
+    }
+
+    match name {
+        "summon_latest" => {
+            let items = core.rising_projects(state.projects, state.last_sync_epoch, limit)
+            rpc_text_tool_reply(id, core.render_rank_table(items, "Newly Unearthed & Rising Blood Projects"), false)
+        }
+        "consult_grimoire" => {
+            let items = core.search_projects(state.projects, "", cat_opt, pure_only, limit)
+            let title = match cat_opt {
+                .Some(c) => c.title(),
+                .None => "Top-Ranked Blood Projects",
+            }
+            rpc_text_tool_reply(id, core.render_rank_table(items, title), false)
+        }
+        "search_tome" => {
+            let q = match args_opt {
+                .Some(a) => core.json_str(a, "query", ""),
+                .None => "",
+            }
+            let items = core.search_projects(state.projects, q, cat_opt, pure_only, limit)
+            rpc_text_tool_reply(id, core.render_rank_table(items, "Search results for \"$q\""), false)
+        }
+        "inspect_entity" => {
+            let repo = match args_opt {
+                .Some(a) => core.json_str(a, "repo", ""),
+                .None => "",
+            }
+            if core.find_project(state.projects, repo) is .Some(proj) {
+                rpc_text_tool_reply(id, core.render_project_detail(proj), false)
+            } else {
+                rpc_text_tool_reply(id, "Repository not found in Grimoire: $repo", true)
+            }
+        }
+        "blood_share" => {
+            let fmt = match args_opt {
+                .Some(a) => core.json_str(a, "format", "text"),
+                .None => "text",
+            }
+            if fmt == "json" {
+                rpc_text_tool_reply(id, core.render_grimoire_json(state), false)
+            } else {
+                rpc_text_tool_reply(id, core.render_share_report(state), false)
+            }
+        }
+        _ => rpc_error_reply(id, -32602, "Unknown tool: $name"),
+    }
+}
+
+/// Processes a single JSON-RPC 2.0 MCP message line. Returns `None` for notifications.
+pub fn handle_mcp_line(line: str, data_dir: str) -> Option<str> needs { std.sys.Fs } {
+    let trimmed = std.text.trim(line)
+    if trimmed.is_empty() { return .None }
+    let parsed = try std.json.Value.parse(trimmed)
+    let .Ok(req) = parsed else {
+        return .Some(rpc_error_reply(.None, -32700, "Parse error"))
+    }
+    let id = req.get_view("id")
+    let method = core.json_str(req, "method", "")
+    let params = req.get_view("params")
+
+    // Notifications carry no `id`
+    if id.is_none() || method.starts_with("notifications/") {
+        return .None
+    }
+
+    match method {
+        "initialize" => {
+            let w = std.json.Writer.new()
+            w.begin_object()
+            w.field_str("jsonrpc", "2.0")
+            write_id(mut w, id)
+            w.key("result")
+            w.begin_object()
+            w.field_str("protocolVersion", MCP_PROTOCOL_VERSION)
+            w.key("capabilities")
+            w.begin_object()
+            w.key("tools")
+            w.begin_object()
+            w.end_object()
+            w.key("resources")
+            w.begin_object()
+            w.end_object()
+            w.end_object()
+            w.key("serverInfo")
+            w.begin_object()
+            w.field_str("name", "necronomicon")
+            w.field_str("version", core.VERSION)
+            w.end_object()
+            w.field_str("instructions", "Query the Necronomicon Blood ecosystem grimoire (daemons, spells, charms, gates, relics, tomes) and Blood-vs-regular-languages GitHub adoption metrics. ${core.UNTRUSTED_TEXT_NOTICE}")
+            w.end_object()
+            w.end_object()
+            .Some(w.finish())
+        }
+        "ping" => {
+            let w = std.json.Writer.new()
+            w.begin_object()
+            w.field_str("jsonrpc", "2.0")
+            write_id(mut w, id)
+            w.key("result")
+            w.begin_object()
+            w.end_object()
+            w.end_object()
+            .Some(w.finish())
+        }
+        "tools/list" => {
+            let w = std.json.Writer.new()
+            w.begin_object()
+            w.field_str("jsonrpc", "2.0")
+            write_id(mut w, id)
+            w.key("result")
+            w.begin_object()
+            w.key("tools")
+            w.begin_array()
+            write_tool_def(mut w, "summon_latest", "Return newly unearthed and rising Blood projects.", r#"{"type":"object","properties":{"limit":{"type":"integer"}}}"#)
+            write_tool_def(mut w, "consult_grimoire", "Return top-ranked Blood projects overall or by Necronomicon chapter.", r#"{"type":"object","properties":{"category":{"type":"string","enum":["daemons","spells","charms","gates","relics","tomes"]},"pure_only":{"type":"boolean"},"limit":{"type":"integer"}}}"#)
+            write_tool_def(mut w, "search_tome", "Search tracked Blood projects by name, description, or topic.", r#"{"type":"object","required":["query"],"properties":{"query":{"type":"string"},"category":{"type":"string"},"pure_only":{"type":"boolean"},"limit":{"type":"integer"}}}"#)
+            write_tool_def(mut w, "inspect_entity", "Inspect a single owner/repo dossier with Blood purity and Discord mentions.", r#"{"type":"object","required":["repo"],"properties":{"repo":{"type":"string"}}}"#)
+            write_tool_def(mut w, "blood_share", "Report GitHub Blood vs regular languages adoption and catalog purity breakdown.", r#"{"type":"object","properties":{"format":{"type":"string","enum":["text","json"]}}}"#)
+            w.end_array()
+            w.end_object()
+            w.end_object()
+            .Some(w.finish())
+        }
+        "tools/call" => .Some(handle_tools_call(id, params, data_dir)),
+        "resources/list" => {
+            let w = std.json.Writer.new()
+            w.begin_object()
+            w.field_str("jsonrpc", "2.0")
+            write_id(mut w, id)
+            w.key("result")
+            w.begin_object()
+            w.key("resources")
+            w.begin_array()
+            w.begin_object()
+            w.field_str("uri", "necronomicon://grimoire.md")
+            w.field_str("name", "GRIMOIRE.md")
+            w.field_str("mimeType", "text/markdown")
+            w.end_object()
+            w.begin_object()
+            w.field_str("uri", "necronomicon://blood-share.json")
+            w.field_str("name", "blood-share.json")
+            w.field_str("mimeType", "application/json")
+            w.end_object()
+            w.end_array()
+            w.end_object()
+            w.end_object()
+            .Some(w.finish())
+        }
+        "resources/read" => {
+            let uri = match params {
+                .Some(p) => core.json_str(p, "uri", ""),
+                .None => "",
+            }
+            let state = try { load_state(data_dir)? } catch {
+                e => return .Some(rpc_error_reply(id, -32000, e.message))
+            }
+            let (mime, text) = if uri == "necronomicon://grimoire.md" {
+                ("text/markdown", core.render_grimoire_md(state))
+            } else if uri == "necronomicon://blood-share.json" {
+                ("application/json", core.render_grimoire_json(state))
+            } else {
+                return .Some(rpc_error_reply(id, -32002, "Unknown resource URI: $uri"))
+            }
+            let w = std.json.Writer.new()
+            w.begin_object()
+            w.field_str("jsonrpc", "2.0")
+            write_id(mut w, id)
+            w.key("result")
+            w.begin_object()
+            w.key("contents")
+            w.begin_array()
+            w.begin_object()
+            w.field_str("uri", uri)
+            w.field_str("mimeType", mime)
+            w.field_str("text", text)
+            w.end_object()
+            w.end_array()
+            w.end_object()
+            w.end_object()
+            .Some(w.finish())
+        }
+        _ => .Some(rpc_error_reply(id, -32601, "Method not found: $method")),
+    }
+}
+
+/// Runs the stdio MCP JSON-RPC 2.0 server loop until EOF.
+pub fn run_mcp_stdio(data_dir: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    let reader = std.io.StdinLineReader.new(std.io.Options.default())
+    loop {
+        let next = try {
+            reader.next_line()?
+        } catch {
+            std.sys.IoError { .. } | std.Malformed { .. } | std.io.TooLong { .. } => {
+                std.sys.Stdio.eprintln("mcp: failed reading stdin line")
+                return 1
+            }
+        }
+        let .Some(line) = next else { return 0 }
+        if handle_mcp_line(line, data_dir) is .Some(reply) {
+            try {
+                std.sys.Stdio.write_out(std.bytes.of_str("$reply\n").view_of())?
+            } catch {
+                std.sys.IoError { .. } => {
+                    std.sys.Stdio.eprintln("mcp: failed writing stdout reply")
+                    return 1
+                }
+            }
+        }
+    }
+    0
+}

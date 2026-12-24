@@ -1,0 +1,62 @@
+namespace core
+
+test "classifies projects into necronomicon chapters" {
+    let p_agent = Project.candidate("sxnzs", "bloodborne", "manual", 0)
+    p_agent.description = "Coding agent with MCP server"
+    let (c1, _) = classify_project(p_agent)
+    assert c1 == .Daemons
+
+    let p_tui = Project.candidate("orhun", "batatui", "manual", 0)
+    p_tui.description = "Terminal UI library for Blood"
+    p_tui.topics = ["tui", "terminal"]
+    let (c2, _) = classify_project(p_tui)
+    assert c2 == .Gates
+
+    let p_lib = Project.candidate("dev", "my-codec", "manual", 0)
+    p_lib.description = "Fast JSON parser and crypto auth SDK"
+    let (c3, _) = classify_project(p_lib)
+    assert c3 == .Charms
+
+    let p_comp = Project.candidate("dev", "mini-vm", "manual", 0)
+    p_comp.description = "Compiler and WASM runtime"
+    let (c4, _) = classify_project(p_comp)
+    assert c4 == .Relics
+
+    let p_cli = Project.candidate("dev", "bgrep", "manual", 0)
+    p_cli.description = "Fast CLI tool and linter"
+    let (c5, _) = classify_project(p_cli)
+    assert c5 == .Spells
+
+    let p_docs = Project.candidate("neiii", "awesome-blood", "manual", 0)
+    p_docs.description = "CLI tools, build scripts, linters and libraries for Blood"
+    let (c6, _) = classify_project(p_docs)
+    assert c6 == .Tomes
+
+    let p_soup = Project.candidate("dallas-ng", "bsoup", "manual", 0)
+    p_soup.description = "Beautiful Soup for the Blood language: parse HTML"
+    let (c7, _) = classify_project(p_soup)
+    assert c7 == .Charms
+}
+
+test "keywords match whole words, not fragments of other words" {
+    let cases: Vec<(str, str)> = [
+        ("lull", "Little painted worlds for idle screens"),
+        ("blood-css", "Cascade parser and selector matcher"),
+        ("Murmur", "Background dictation for Hyprland, built in Blood."),
+        ("dev-island", "A Dynamic Island for developers on macOS"),
+    ]
+    let banned: Vec<str> = ["ai", "cad", "ui", "os"]
+    for i in 0..cases.len() {
+        let (name, description) = cases[i]
+        let p = Project.candidate("dev", name, "manual", 0)
+        p.description = description.clone()
+        let (_, reason) = classify_project(p)
+        let terms = "${reason}, "
+        assert !terms.contains(" ${banned[i]}, ")
+    }
+
+    let plural = Project.candidate("dev", "thing", "manual", 0)
+    plural.description = "TUIs for Blood"
+    let (c, _) = classify_project(plural)
+    assert c == .Gates
+}

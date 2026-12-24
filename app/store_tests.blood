@@ -1,0 +1,54 @@
+namespace app
+
+test "store round-trips state and exports agent bundle in MemFs" {
+    provide { std.sys.MemFs } {
+        let state = core.GrimoireState {
+            last_sync_epoch: 100,
+            last_sync_at: "2026-12-23T18:00:00Z",
+        }
+        state.projects.push(core.Project.candidate("orhun", "batatui", "discord", 100))
+        save_state("/necro", state)?
+        let loaded = load_state("/necro")?
+        assert loaded.projects.len() == 1
+        assert loaded.projects[0].full_name == "orhun/batatui"
+
+        export_agent_bundle("/necro/exports", loaded)?
+        let md = std.sys.Fs.read_text("/necro/exports/GRIMOIRE.md")?
+        assert md.contains("NECRONOMICON")
+        let sk = std.sys.Fs.read_text("/necro/exports/SKILL.md")?
+        assert sk.contains("name: necronomicon")
+        let js = std.sys.Fs.read_text("/necro/exports/grimoire.json")?
+        assert js.contains("orhun/batatui")
+    }
+}
+
+test "mcp server handles initialize, tools/list, and tools/call" {
+    provide { std.sys.MemFs } {
+        let state = core.GrimoireState {
+            last_sync_epoch: 100,
+            last_sync_at: "2026-12-23T18:00:00Z",
+        }
+        let p = core.Project.candidate("sxnzs", "bloodborne", "manual", 100)
+        p.description = "Coding agent with MCP server"
+        p.stars = 50
+        p.blood_bytes = 9000
+        p.regular_bytes = 1000
+        state.projects.push(p)
+        core.rank_projects(mut state.projects, 100)
+        save_state("/necro", state)?
+
+        let init_rep = handle_mcp_line(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#, "/necro")
+        assert init_rep.is_some()
+        assert (init_rep ?? "").contains("necronomicon")
+
+        let list_rep = handle_mcp_line(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#, "/necro")
+        assert (list_rep ?? "").contains("summon_latest")
+        assert (list_rep ?? "").contains("blood_share")
+
+        let call_rep = handle_mcp_line(r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"consult_grimoire","arguments":{"category":"daemons"}}}"#, "/necro")
+        assert (call_rep ?? "").contains("sxnzs/bloodborne")
+
+        let note_rep = handle_mcp_line(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#, "/necro")
+        assert note_rep.is_none()
+    }
+}

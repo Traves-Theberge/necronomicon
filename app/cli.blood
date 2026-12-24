@@ -1,0 +1,438 @@
+// Command-line interface and dispatcher for Necronomicon.
+namespace app
+
+priv fn write_stdout(text: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out(std.bytes.of_str(text).view_of()) ?? ()
+}
+
+priv fn eprint_line(text: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(text)
+}
+
+priv fn now_epoch_and_iso() -> (i64, str) needs { std.sys.Clock } {
+    let ts = std.sys.Clock.wall()
+    (ts.ns / 1_000_000_000, std.time.format_rfc3339(ts))
+}
+
+priv fn github_config_from_env() -> net.GitHubConfig needs { std.sys.Env } {
+    let tok: Option<str> = match std.sys.Env.var("GITHUB_TOKEN") {
+        .Some(t) => if !t.is_empty() { .Some(t) } else { std.sys.Env.var("GH_TOKEN") },
+        .None => std.sys.Env.var("GH_TOKEN"),
+    }
+    net.GitHubConfig { token: tok }
+}
+
+priv fn discord_config_from_env(channel_override: str) -> net.DiscordConfig needs { std.sys.Env } {
+    let ch = if !channel_override.is_empty() {
+        channel_override
+    } else {
+        std.sys.Env.var("NECRONOMICON_DISCORD_CHANNEL") ?? core.DEFAULT_DISCORD_CHANNEL_ID
+    }
+    net.DiscordConfig {
+        channel_id: ch,
+        bot_token: std.sys.Env.var("DISCORD_BOT_TOKEN"),
+    }
+}
+
+priv fn help_text() -> str {
+    let out = "necronomicon ${core.VERSION} — Live Blood ecosystem tracker (Kitab al-Azif)\n\n"
+    out.push("Usage:\n")
+    out.push("  necronomicon sync [options]        Poll Discord + GitHub, rank projects, update Blood share census\n")
+    out.push("  necronomicon watch [options]       Run sync continuously on an interval\n")
+    out.push("  necronomicon ingest <PATH|URL|->   Import Discord JSON export, text, or GitHub URL\n")
+    out.push("  necronomicon rank [options]        Show ranked Blood projects\n")
+    out.push("  necronomicon new [options]         Show newly unearthed and rising Blood projects\n")
+    out.push("  necronomicon search <QUERY>        Search tracked Blood projects\n")
+    out.push("  necronomicon inspect <OWNER/REPO>  Show full dossier for one repository\n")
+    out.push("  necronomicon share [options]       Show Blood vs regular languages GitHub report\n")
+    out.push("  necronomicon export [--out DIR]    Export GRIMOIRE.md, grimoire.json, and SKILL.md\n")
+    out.push("  necronomicon mcp [--data DIR]      Start stdio MCP server\n\n")
+    out.push("Options:\n")
+    out.push("  --data DIR               Data directory (default: $$NECRONOMICON_HOME or ~/.local/share/necronomicon)\n")
+    out.push("  --export DIR             Also write agent bundle after sync/watch\n")
+    out.push("  --discord-channel ID     Override Discord channel ID\n")
+    out.push("  --no-discord             Skip Discord Bot API poll\n")
+    out.push("  --no-github              Skip GitHub discovery\n")
+    out.push("  --no-census              Skip GitHub Blood-vs-regular-languages census\n")
+    out.push("  --force-census           Ignore census TTL cache\n")
+    out.push("  --category CAT           daemons|spells|charms|gates|relics|tomes\n")
+    out.push("  --pure-only              Only show Pure Blood (>=90% .blood bytes)\n")
+    out.push("  --limit N                Max items to discover/enrich/display\n")
+    out.push("  --interval SEC           Watch interval in seconds (default: 900)\n")
+    out.push("  --cycles N               Watch cycle limit (0 = infinite)\n")
+    out.push("  --enrich                 Enrich ingested repos immediately via GitHub\n")
+    out.push("  --json                   Emit JSON output\n\n")
+    out.push("Environment:\n")
+    out.push("  GITHUB_TOKEN / GH_TOKEN      GitHub token (enables code search & higher limits)\n")
+    out.push("  DISCORD_BOT_TOKEN            Optional Discord bot token for live channel polling\n")
+    out.push("  NECRONOMICON_HOME            Override data directory\n")
+    out
+}
+
+priv fn flag_value(args: Vec<str>, mut i: u64, flag: str) -> Option<str> {
+    if i + 1 < args.len() {
+        i += 1
+        return .Some(args[i].clone())
+    }
+    .None
+}
+
+priv fn history_from_state(state: core.GrimoireState, now_epoch: i64, now_iso: str) -> core.HistoryEntry {
+    let total_stars = 0u64
+    for p in state.projects { total_stars += p.stars }
+    let (cat_pct, topic_repos, src_files, ppm): (f64, u64, u64, f64) = match state.latest_share {
+        .Some(s) => (s.catalog_blood_pct, s.blood_topic_repos, s.blood_source_files, s.blood_repo_share_ppm),
+        .None => (0.0, 0u64, 0u64, 0.0),
+    }
+    core.HistoryEntry {
+        captured_epoch: now_epoch,
+        captured_at: now_iso.clone(),
+        project_count: state.projects.len(),
+        total_stars,
+        catalog_blood_pct: cat_pct,
+        blood_topic_repos: topic_repos,
+        blood_source_files: src_files,
+        blood_repo_share_ppm: ppm,
+    }
+}
+
+priv fn run_one_sync(
+    data_dir: str,
+    export_dir: str,
+    channel_override: str,
+    opts: net.SyncOptions,
+    as_json: bool,
+) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, http.Client } {
+    let state = try { load_state(data_dir)? } catch {
+        e => { eprint_line(e.message); return 1 }
+    }
+    let (now_epoch, now_iso) = now_epoch_and_iso()
+    let gh_cfg = github_config_from_env()
+    let dc_cfg = discord_config_from_env(channel_override)
+    let report = net.sync_grimoire(mut state, gh_cfg, dc_cfg, opts, now_epoch, now_iso)
+    try {
+        save_state(data_dir, state)?
+        append_history(data_dir, history_from_state(state, now_epoch, now_iso))?
+        if !export_dir.is_empty() {
+            export_agent_bundle(export_dir, state)?
+        }
+    } catch {
+        e => { eprint_line(e.message); return 1 }
+    }
+    if as_json {
+        let w = std.json.Writer.new()
+        w.begin_object()
+        w.field_u64("discord_messages", report.discord_messages)
+        w.field_u64("discord_repos", report.discord_repos)
+        w.field_u64("discovered_repos", report.discovered_repos)
+        w.field_u64("enriched_repos", report.enriched_repos)
+        w.field_u64("tracked_projects", state.projects.len())
+        w.field_bool("census_updated", report.census_updated)
+        w.key("errors")
+        w.begin_array()
+        for err in report.skipped_errors { w.str(err) }
+        w.end_array()
+        w.end_object()
+        write_stdout("${w.finish()}\n")
+    } else {
+        write_stdout("Sync complete: tracked=${state.projects.len()} discovered=${report.discovered_repos} discord=${report.discord_repos} enriched=${report.enriched_repos} census_updated=${report.census_updated}\n")
+        for err in report.skipped_errors {
+            eprint_line("  warn: $err")
+        }
+        if !export_dir.is_empty() {
+            write_stdout("Exported agent bundle to $export_dir\n")
+        }
+    }
+    0
+}
+
+/// Executes the Necronomicon CLI against `args` (excluding argv[0]).
+pub fn run_cli(args: Vec<str>) -> u8
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, http.Client } {
+    if args.is_empty() {
+        write_stdout(help_text())
+        return 0
+    }
+    let cmd = args[0]
+    if cmd == "help" || cmd == "--help" || cmd == "-h" {
+        write_stdout(help_text())
+        return 0
+    }
+    if cmd == "version" || cmd == "--version" || cmd == "-V" {
+        write_stdout("necronomicon ${core.VERSION}\n")
+        return 0
+    }
+
+    let data_dir = default_data_dir()
+    let export_dir = ""
+    let channel_override = ""
+    let cat_str = ""
+    let pure_only = false
+    let as_json = false
+    let limit = 25u64
+    let run_discord = true
+    let run_github = true
+    let run_census = true
+    let force_census = false
+    let interval_secs = 900u64
+    let cycles = 0u64
+    let enrich = false
+    let positionals: Vec<str> = []
+
+    let i = 1u64
+    while i < args.len() {
+        let tok = args[i]
+        match tok {
+            "--data" => {
+                let .Some(v) = flag_value(args, mut i, tok) else { eprint_line("missing value for --data"); return 2 }
+                data_dir = v
+            }
+            "--export" | "--out" => {
+                let .Some(v) = flag_value(args, mut i, tok) else { eprint_line("missing value for $tok"); return 2 }
+                export_dir = v
+            }
+            "--discord-channel" => {
+                let .Some(v) = flag_value(args, mut i, tok) else { eprint_line("missing value for --discord-channel"); return 2 }
+                channel_override = v
+            }
+            "--category" => {
+                let .Some(v) = flag_value(args, mut i, tok) else { eprint_line("missing value for --category"); return 2 }
+                cat_str = v
+            }
+            "--limit" => {
+                let .Some(v) = flag_value(args, mut i, tok) else { eprint_line("missing value for --limit"); return 2 }
+                limit = (try std.text.parse_u64(v)).ok() ?? 25
+            }
+            "--interval" => {
+                let .Some(v) = flag_value(args, mut i, tok) else { eprint_line("missing value for --interval"); return 2 }
+                interval_secs = (try std.text.parse_u64(v)).ok() ?? 900
+            }
+            "--cycles" => {
+                let .Some(v) = flag_value(args, mut i, tok) else { eprint_line("missing value for --cycles"); return 2 }
+                cycles = (try std.text.parse_u64(v)).ok() ?? 0
+            }
+            "--no-discord" => run_discord = false,
+            "--no-github" => run_github = false,
+            "--no-census" => run_census = false,
+            "--force-census" => force_census = true,
+            "--pure-only" => pure_only = true,
+            "--enrich" => enrich = true,
+            "--json" => as_json = true,
+            _ => positionals.push(tok.clone()),
+        }
+        i += 1
+    }
+
+    match cmd {
+        "sync" => {
+            let opts = net.SyncOptions {
+                run_discord,
+                run_github_discovery: run_github,
+                run_census,
+                force_census,
+                max_repos: limit,
+            }
+            run_one_sync(data_dir, export_dir, channel_override, opts, as_json)
+        }
+        "watch" => {
+            let opts = net.SyncOptions {
+                run_discord,
+                run_github_discovery: run_github,
+                run_census,
+                force_census,
+                max_repos: limit,
+            }
+            let done = 0u64
+            loop {
+                let rc = run_one_sync(data_dir, export_dir, channel_override, opts, as_json)
+                if rc != 0 { return rc }
+                done += 1
+                if cycles > 0 && done >= cycles { return 0 }
+                std.sys.Clock.sleep(std.time.seconds(interval_secs.to_i64()))
+            }
+            0
+        }
+        "ingest" => {
+            if positionals.is_empty() {
+                eprint_line("usage: necronomicon ingest <PATH|URL|->")
+                return 2
+            }
+            let target = positionals[0]
+            let content = if target == "-" {
+                let buf = std.bytes.Bytes.new()
+                try {
+                    while std.sys.Stdio.read_in(mut buf)? > 0 {}
+                    buf.into_str_lossy()
+                } catch {
+                    std.sys.IoError { .. } => { eprint_line("failed to read stdin"); return 1 }
+                }
+            } else if target.starts_with("http://") || target.starts_with("https://") || target.starts_with("github:") {
+                target.clone()
+            } else {
+                try { std.sys.Fs.read_text(target)? } catch {
+                    std.sys.IoError { .. } | std.Malformed { .. } => { eprint_line("failed to read $target"); return 1 }
+                }
+            }
+            let state = try { load_state(data_dir)? } catch {
+                e => { eprint_line(e.message); return 1 }
+            }
+            let (now_epoch, now_iso) = now_epoch_and_iso()
+            let extracted = core.extract_any(content, state.discord_guild_id, state.discord_channel_id)
+            let added = 0u64
+            for em in extracted {
+                let src = if em.mention.is_some() { "discord" } else { "manual" }
+                if net.merge_candidate(mut state.projects, em.owner, em.name, src, em.mention, now_epoch) {
+                    added += 1
+                }
+            }
+            if enrich {
+                let gh_cfg = github_config_from_env()
+                for idx in 0..state.projects.len() {
+                    if state.projects[idx].last_synced_epoch == 0 {
+                        let full = state.projects[idx].full_name.clone()
+                        let old = state.projects.get_cloned(idx)
+                        if (try net.enrich_repo(gh_cfg, full, old, now_epoch)) is .Ok(updated) {
+                            try {
+                                let _old = std.Vec.replace(mut state.projects, idx, move updated)?
+                            } catch {
+                                std.NotFound {} => eprint_line("warning: skipped missing index $idx during enrich"),
+                            }
+                        }
+                    }
+                }
+            }
+            core.rank_projects(mut state.projects, now_epoch)
+            state.last_sync_at = now_iso
+            try { save_state(data_dir, state)? } catch {
+                e => { eprint_line(e.message); return 1 }
+            }
+            if as_json {
+                let w = std.json.Writer.new()
+                w.begin_object()
+                w.field_u64("extracted", extracted.len())
+                w.field_u64("added", added)
+                w.field_u64("tracked_projects", state.projects.len())
+                w.end_object()
+                write_stdout("${w.finish()}\n")
+            } else {
+                write_stdout("Ingested ${extracted.len()} references ($added new). Tracked total: ${state.projects.len()}\n")
+            }
+            0
+        }
+        "rank" => {
+            let state = try { load_state(data_dir)? } catch {
+                e => { eprint_line(e.message); return 1 }
+            }
+            let cat_opt: Option<core.Category> = if cat_str.is_empty() { .None } else { core.Category.parse(cat_str) }
+            if !cat_str.is_empty() && cat_opt.is_none() {
+                eprint_line("unknown category: $cat_str (use daemons|spells|charms|gates|relics|tomes)")
+                return 2
+            }
+            let items = core.search_projects(state.projects, "", cat_opt, pure_only, limit)
+            if as_json {
+                let w = std.json.Writer.new()
+                w.begin_array()
+                for p in items { core.write_project_json(mut w, p) }
+                w.end_array()
+                write_stdout("${w.finish()}\n")
+            } else {
+                let title = match cat_opt {
+                    .Some(c) => c.title(),
+                    .None => "Necronomicon Rankings",
+                }
+                write_stdout(core.render_rank_table(items, title))
+            }
+            0
+        }
+        "new" => {
+            let state = try { load_state(data_dir)? } catch {
+                e => { eprint_line(e.message); return 1 }
+            }
+            let (now_epoch, _) = now_epoch_and_iso()
+            let ref_epoch = if state.last_sync_epoch > 0 { state.last_sync_epoch } else { now_epoch }
+            let items = core.rising_projects(state.projects, ref_epoch, limit)
+            if as_json {
+                let w = std.json.Writer.new()
+                w.begin_array()
+                for p in items { core.write_project_json(mut w, p) }
+                w.end_array()
+                write_stdout("${w.finish()}\n")
+            } else {
+                write_stdout(core.render_rank_table(items, "Newly Unearthed & Rising"))
+            }
+            0
+        }
+        "search" => {
+            if positionals.is_empty() {
+                eprint_line("usage: necronomicon search <QUERY>")
+                return 2
+            }
+            let state = try { load_state(data_dir)? } catch {
+                e => { eprint_line(e.message); return 1 }
+            }
+            let q = positionals[0]
+            let cat_opt: Option<core.Category> = if cat_str.is_empty() { .None } else { core.Category.parse(cat_str) }
+            let items = core.search_projects(state.projects, q, cat_opt, pure_only, limit)
+            if as_json {
+                let w = std.json.Writer.new()
+                w.begin_array()
+                for p in items { core.write_project_json(mut w, p) }
+                w.end_array()
+                write_stdout("${w.finish()}\n")
+            } else {
+                write_stdout(core.render_rank_table(items, "Search: $q"))
+            }
+            0
+        }
+        "inspect" => {
+            if positionals.is_empty() {
+                eprint_line("usage: necronomicon inspect <OWNER/REPO>")
+                return 2
+            }
+            let state = try { load_state(data_dir)? } catch {
+                e => { eprint_line(e.message); return 1 }
+            }
+            let repo = positionals[0]
+            let .Some(p) = core.find_project(state.projects, repo) else {
+                eprint_line("not found in Grimoire: $repo")
+                return 1
+            }
+            if as_json {
+                let w = std.json.Writer.new()
+                core.write_project_json(mut w, p)
+                write_stdout("${w.finish()}\n")
+            } else {
+                write_stdout(core.render_project_detail(p))
+            }
+            0
+        }
+        "share" => {
+            let state = try { load_state(data_dir)? } catch {
+                e => { eprint_line(e.message); return 1 }
+            }
+            if as_json {
+                write_stdout("${core.render_grimoire_json(state)}\n")
+            } else {
+                write_stdout(core.render_share_report(state))
+            }
+            0
+        }
+        "export" => {
+            let state = try { load_state(data_dir)? } catch {
+                e => { eprint_line(e.message); return 1 }
+            }
+            let out_dir = if !export_dir.is_empty() { export_dir } else { std.path.join(data_dir, "exports") }
+            try { export_agent_bundle(out_dir, state)? } catch {
+                e => { eprint_line(e.message); return 1 }
+            }
+            write_stdout("Exported GRIMOIRE.md, grimoire.json, and SKILL.md to $out_dir\n")
+            0
+        }
+        "mcp" => run_mcp_stdio(data_dir),
+        _ => {
+            eprint_line("unknown command: $cmd")
+            eprint_line(help_text())
+            2
+        }
+    }
+}

@@ -1,0 +1,37 @@
+namespace core
+
+test "ranks higher traction and purity projects first" {
+    let a = Project.candidate("a", "big-blood", "discord", 1_700_000_000)
+    a.stars = 500
+    a.forks = 40
+    a.blood_bytes = 95_000
+    a.regular_bytes = 5_000
+    a.has_package_blood = true
+
+    let b = Project.candidate("b", "tiny-repo", "github-topic", 1_700_000_000)
+    b.stars = 2
+    b.forks = 0
+    b.blood_bytes = 1_000
+    b.regular_bytes = 9_000
+
+    let list: Vec<Project> = [b, a]
+    rank_projects(mut list, 1_700_000_000)
+    assert list[0].full_name == "a/big-blood"
+    assert list[0].purity == .PureBlood
+    assert list[0].score > list[1].score
+}
+
+test "computes share snapshot metrics and delta" {
+    let p = Project.candidate("dev", "pure", "manual", 100)
+    p.blood_bytes = 9_000
+    p.regular_bytes = 1_000
+    let regs: Vec<LanguageCensusEntry> = [
+        LanguageCensusEntry { language: "Python", repo_count: 100_000 },
+        LanguageCensusEntry { language: "Rust", repo_count: 10_000 },
+    ]
+    let snap = compute_share_snapshot([p], 200, 500, 10_000, regs, 100, "2026-12-23T00:00:00Z", false, "")
+    assert snap.total_regular_repos == 110_000
+    assert snap.pure_blood_count == 1
+    assert snap.catalog_blood_pct > 89.9
+    assert snap.blood_vs_rust_pct > 1.9
+}

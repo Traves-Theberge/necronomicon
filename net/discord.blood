@@ -1,0 +1,98 @@
+// Official Discord Bot API v10 poller for the Blood showcase channel.
+namespace net
+
+/// Discord polling configuration.
+pub struct DiscordConfig {
+    pub api_base: str = "https://discord.com/api/v10",
+    pub guild_id: str = core.DEFAULT_DISCORD_GUILD_ID,
+    pub channel_id: str = core.DEFAULT_DISCORD_CHANNEL_ID,
+    pub bot_token: Option<str> = .None,
+    pub max_pages: u64 = 5,
+}
+
+/// Output of one Discord channel poll.
+pub struct DiscordPollResult {
+    pub mentions: Vec<core.ExtractedMention>,
+    pub newest_message_id: str,
+    pub messages_scanned: u64,
+}
+
+priv fn snowflake_gt(a: str, b: str) -> bool {
+    if b.is_empty() { return !a.is_empty() }
+    if a.len() != b.len() { return a.len() > b.len() }
+    std.text.cmp(a, b) == .Greater
+}
+
+/// Polls Discord channel messages after `after_message_id`.
+/// Returns an empty result cleanly when `bot_token` is unset (hybrid mode).
+pub fn poll_channel(cfg: DiscordConfig, after_message_id: str) -> DiscordPollResult
+    needs { http.Client } fails { NetError } {
+    let .Some(token) = cfg.bot_token else {
+        return DiscordPollResult { mentions: [], newest_message_id: after_message_id.clone(), messages_scanned: 0 }
+    }
+    if token.is_empty() {
+        return DiscordPollResult { mentions: [], newest_message_id: after_message_id.clone(), messages_scanned: 0 }
+    }
+    let mentions: Vec<core.ExtractedMention> = []
+    let cursor = after_message_id.clone()
+    let newest = after_message_id.clone()
+    let scanned = 0u64
+
+    for _page in 0..cfg.max_pages {
+        let query = "limit=100"
+        if !cursor.is_empty() {
+            query.push("&after=$cursor")
+        }
+        let url = "${cfg.api_base}/channels/${cfg.channel_id}/messages?$query"
+        let req = http.ClientRequest.get(url)
+        let req = try {
+            let r1 = req.with_header("Authorization", "Bot $token")?
+            let r2 = r1.with_header("Accept", "application/json")?
+            r2.with_header("Accept-Encoding", "identity")?
+        } catch {
+            _ => fail .Http { message: "Invalid header building Discord request" }
+        }
+        let resp = try {
+            http.Client.execute(req)?
+        } catch {
+            err => fail .Http { message: "Discord request failed: ${err.describe()}" }
+        }
+        let body = std.text.from_utf8_lossy(resp.body.view_of())
+        if resp.status == 429 {
+            fail .RateLimited { reset_epoch: 0, message: "Discord API rate limited" }
+        }
+        if resp.status != 200 {
+            fail .Http { message: "Discord API returned status ${resp.status}" }
+        }
+        let arr = try { std.json.Value.parse(body)? } catch {
+            _ => fail .Parse { message: "Malformed JSON from Discord API" }
+        }
+        if !arr.is_array() || arr.len() == 0 { break }
+        scanned += arr.len()
+
+        let page_newest = cursor.clone()
+        for i in 0..arr.len() {
+            if arr.at_view(i) is .Some(msg) {
+                let mid = core.json_str(msg, "id", "")
+                if snowflake_gt(mid, page_newest) { page_newest = mid.clone() }
+                if snowflake_gt(mid, newest) { newest = mid }
+            }
+        }
+        let extracted = try {
+            core.extract_from_discord_json(body, cfg.guild_id, cfg.channel_id)?
+        } catch {
+            std.json.Bad { .. } => fail .Parse { message: "Malformed Discord message payload" },
+        }
+        for em in move extracted {
+            mentions.push(move em)
+        }
+        if arr.len() < 100 || page_newest == cursor { break }
+        cursor = page_newest
+    }
+
+    DiscordPollResult {
+        mentions,
+        newest_message_id: newest,
+        messages_scanned: scanned,
+    }
+}

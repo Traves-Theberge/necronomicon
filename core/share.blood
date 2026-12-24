@@ -1,0 +1,128 @@
+// Blood vs regular languages adoption & purity analytics.
+namespace core
+
+/// Computes the Blood byte share ratio `[0.0, 1.0]` and corresponding `PurityTier`.
+pub fn compute_purity(blood_bytes: u64, regular_bytes: u64) -> (f64, PurityTier) {
+    let total = blood_bytes + regular_bytes
+    if total == 0 { return (0.0, .Unmeasured) }
+    let ratio = blood_bytes.to_f64() / total.to_f64()
+    let tier: PurityTier = if ratio >= 0.90 {
+        .PureBlood
+    } else if ratio >= 0.50 {
+        .BloodFirst
+    } else if ratio >= 0.10 {
+        .Hybrid
+    } else if ratio > 0.0 {
+        .BloodTouched
+    } else {
+        .Unmeasured
+    }
+    (ratio, tier)
+}
+
+/// Builds a `BloodShareSnapshot` combining GitHub census counts with catalog purity bytes.
+pub fn compute_share_snapshot(
+    projects: Vec<Project>,
+    blood_topic_repos: u64,
+    blood_package_manifests: u64,
+    blood_source_files: u64,
+    regular_languages: Vec<LanguageCensusEntry>,
+    now_epoch: i64,
+    now_iso: str,
+    partial: bool,
+    note: str,
+) -> BloodShareSnapshot {
+    let cat_blood = 0u64
+    let cat_reg = 0u64
+    let pure_c = 0u64
+    let first_c = 0u64
+    let hybrid_c = 0u64
+    let touched_c = 0u64
+    for p in projects {
+        cat_blood += p.blood_bytes
+        cat_reg += p.regular_bytes
+        let (_, tier) = compute_purity(p.blood_bytes, p.regular_bytes)
+        match tier {
+            .PureBlood => pure_c += 1,
+            .BloodFirst => first_c += 1,
+            .Hybrid => hybrid_c += 1,
+            .BloodTouched => touched_c += 1,
+            .Unmeasured => {}
+        }
+    }
+    let total_reg_repos = 0u64
+    let rust_repos = 0u64
+    for e in regular_languages {
+        total_reg_repos += e.repo_count
+        if ascii_lower(e.language) == "rust" {
+            rust_repos = e.repo_count
+        }
+    }
+    let ppm = if total_reg_repos > 0 {
+        (blood_topic_repos.to_f64() / total_reg_repos.to_f64()) * 1_000_000.0
+    } else {
+        0.0
+    }
+    let vs_rust = if rust_repos > 0 {
+        (blood_topic_repos.to_f64() / rust_repos.to_f64()) * 100.0
+    } else {
+        0.0
+    }
+    let cat_total = cat_blood + cat_reg
+    let cat_pct = if cat_total > 0 {
+        (cat_blood.to_f64() / cat_total.to_f64()) * 100.0
+    } else {
+        0.0
+    }
+    BloodShareSnapshot {
+        captured_epoch: now_epoch,
+        captured_at: now_iso.clone(),
+        blood_topic_repos,
+        blood_package_manifests,
+        blood_source_files,
+        regular_languages: regular_languages.clone(),
+        total_regular_repos: total_reg_repos,
+        blood_repo_share_ppm: ppm,
+        blood_vs_rust_pct: vs_rust,
+        catalog_projects: projects.len(),
+        catalog_blood_bytes: cat_blood,
+        catalog_regular_bytes: cat_reg,
+        catalog_blood_pct: cat_pct,
+        pure_blood_count: pure_c,
+        blood_first_count: first_c,
+        hybrid_count: hybrid_c,
+        blood_touched_count: touched_c,
+        census_partial: partial,
+        census_note: note.clone(),
+    }
+}
+
+/// Aggregates regular-language byte counts across all tracked projects, sorted descending.
+pub fn compute_catalog_regular_breakdown(projects: Vec<Project>) -> Vec<LangBytes> {
+    let totals: Map<str, u64> = Map.new()
+    for p in projects {
+        for lb in p.languages {
+            let cur = totals.lookup_str(lb.language) ?? 0
+            totals.insert_str_view(lb.language, cur + lb.bytes)
+        }
+    }
+    let out: Vec<LangBytes> = []
+    totals.for_each(|k: str, v: u64| {
+        out.push(LangBytes { language: k.clone(), bytes: v })
+    })
+    out.sort_by(|a: LangBytes, b: LangBytes| {
+        if a.bytes > b.bytes { return .Less }
+        if a.bytes < b.bytes { return .Greater }
+        std.text.cmp(a.language, b.language)
+    })
+    out
+}
+
+/// Summarizes movement between `current` and an optional `previous` snapshot.
+pub fn describe_share_delta(current: BloodShareSnapshot, previous: Option<BloodShareSnapshot>) -> str {
+    let .Some(prev) = previous else { return "first snapshot (baseline recorded)" }
+    let d_repos = current.blood_topic_repos.to_i64() - prev.blood_topic_repos.to_i64()
+    let d_ppm = current.blood_repo_share_ppm - prev.blood_repo_share_ppm
+    let d_cat = current.catalog_blood_pct - prev.catalog_blood_pct
+    "${format_delta_i64(d_repos)} Blood repos, ${format_fixed(d_ppm, 2)} ppm, catalog Blood ${format_fixed(d_cat, 2)}%"
+}

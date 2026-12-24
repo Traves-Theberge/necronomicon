@@ -1,0 +1,172 @@
+// Hybrid sync pipeline combining Discord polling, GitHub discovery, enrichment, ranking, and census.
+namespace net
+
+/// Options controlling one sync pass.
+@derive(Copy)
+pub struct SyncOptions {
+    pub run_discord: bool = true,
+    pub run_github_discovery: bool = true,
+    pub run_census: bool = true,
+    pub force_census: bool = false,
+    pub max_repos: u64 = 50,
+    pub census_ttl_secs: i64 = 21_600,
+}
+
+/// Summary of one sync pass.
+pub struct SyncReport {
+    pub discord_messages: u64 = 0,
+    pub discord_repos: u64 = 0,
+    pub discovered_repos: u64 = 0,
+    pub enriched_repos: u64 = 0,
+    pub skipped_errors: Vec<str> = [],
+    pub census_updated: bool = false,
+}
+
+/// Merges a discovered `owner/repo` mention into `projects`. Returns true if newly added.
+pub fn merge_candidate(
+    mut projects: Vec<core.Project>,
+    owner: str,
+    name: str,
+    source: str,
+    mention: Option<core.DiscordMention>,
+    now_epoch: i64,
+) -> bool {
+    let key = core.ascii_lower("$owner/$name")
+    for p in mut projects {
+        if p.key() == key {
+            core.add_unique_str(mut p.sources, source)
+            if mention is .Some(dm) {
+                let dup = for i in 0..p.discord_mentions.len() {
+                    if !dm.message_id.is_empty() && p.discord_mentions[i].message_id == dm.message_id {
+                        break true
+                    }
+                } else {
+                    false
+                }
+                if !dup {
+                    p.discord_mentions.push(dm.clone())
+                }
+            }
+            return false
+        }
+    }
+    let created = core.Project.candidate(owner, name, source, now_epoch)
+    if mention is .Some(dm) {
+        created.discord_mentions.push(dm.clone())
+    }
+    projects.push(move created)
+    true
+}
+
+priv fn split_owner_repo(full: str) -> Option<(str, str)> {
+    let slash: Option<u64> = try full.find("/")
+    let .Some(i) = slash else { return .None }
+    if i == 0 || i + 1 >= full.len() { return .None }
+    .Some((full[0..i].clone(), full[i + 1..].clone()))
+}
+
+/// Runs one complete hybrid sync pass and mutates `state` in place.
+pub fn sync_grimoire(
+    mut state: core.GrimoireState,
+    gh_cfg: GitHubConfig,
+    dc_cfg: DiscordConfig,
+    opts: SyncOptions,
+    now_epoch: i64,
+    now_iso: str,
+) -> SyncReport needs { http.Client } {
+    let report = SyncReport {}
+
+    // 1. Discord showcase channel poll
+    if opts.run_discord && dc_cfg.bot_token.is_some() {
+        let dc_res = try poll_channel(dc_cfg, state.last_discord_message_id)
+        match dc_res {
+            .Ok(res) => {
+                report.discord_messages = res.messages_scanned
+                state.last_discord_message_id = res.newest_message_id
+                for em in res.mentions {
+                    if merge_candidate(mut state.projects, em.owner, em.name, "discord", em.mention, now_epoch) {
+                        report.discord_repos += 1
+                    }
+                }
+            }
+            .Err(e) => report.skipped_errors.push("discord: ${e.describe()}"),
+        }
+    }
+
+    // 2. GitHub discovery
+    if opts.run_github_discovery {
+        let disc_res = try discover_blood_repos(gh_cfg)
+        match disc_res {
+            .Ok(found) => {
+                for (full, src) in found {
+                    // Cap new entries per pass, so each sync adds the next batch of the ecosystem.
+                    let at_cap = opts.max_repos > 0 && report.discovered_repos >= opts.max_repos
+                    if at_cap && core.find_project(state.projects, full).is_none() { continue }
+                    if split_owner_repo(full) is .Some((owner, name)) {
+                        if merge_candidate(mut state.projects, owner, name, src, .None, now_epoch) {
+                            report.discovered_repos += 1
+                        }
+                    }
+                }
+            }
+            .Err(e) => report.skipped_errors.push("discovery: ${e.describe()}"),
+        }
+    }
+
+    // 3. Prioritize never-synced or stalest projects for enrichment
+    let order: Vec<u64> = []
+    for i in 0..state.projects.len() { order.push(i) }
+    order.sort_by(|a: u64, b: u64| {
+        let ta = state.projects[a].last_synced_epoch
+        let tb = state.projects[b].last_synced_epoch
+        if ta < tb { return .Less }
+        if ta > tb { return .Greater }
+        .Equal
+    })
+    let cap = if opts.max_repos > 0 && opts.max_repos < order.len() { opts.max_repos } else { order.len() }
+    for k in 0..cap {
+        let idx = order[k]
+        let full = state.projects[idx].full_name.clone()
+        let old = state.projects.get_cloned(idx)
+        let enrich_res = try enrich_repo(gh_cfg, full, old, now_epoch)
+        match enrich_res {
+            .Ok(updated) => {
+                try {
+                    let _old = std.Vec.replace(mut state.projects, idx, move updated)?
+                } catch {
+                    std.NotFound {} => report.skipped_errors.push("$full: index $idx missing during update"),
+                }
+                report.enriched_repos += 1
+            }
+            .Err(e) => {
+                report.skipped_errors.push("$full: ${e.describe()}")
+                if e is .RateLimited { .. } { break }
+            }
+        }
+    }
+
+    // 4. Rank all tracked projects
+    core.rank_projects(mut state.projects, now_epoch)
+
+    // 5. Blood vs regular languages census (cached by TTL unless forced)
+    let needs_census = opts.run_census && (
+        opts.force_census
+            || state.latest_share.is_none()
+            || (now_epoch - state.last_census_epoch) >= opts.census_ttl_secs
+    )
+    if needs_census {
+        let snap = fetch_blood_census(gh_cfg, state.projects, now_epoch, now_iso)
+        state.latest_share = .Some(snap.clone())
+        state.share_history.push(move snap)
+        if state.share_history.len() > 180 {
+            let trimmed = state.share_history.slice(state.share_history.len() - 180, state.share_history.len())
+            state.share_history = trimmed
+        }
+        state.last_census_epoch = now_epoch
+        report.census_updated = true
+    }
+
+    state.last_sync_epoch = now_epoch
+    state.last_sync_at = now_iso.clone()
+    report
+}

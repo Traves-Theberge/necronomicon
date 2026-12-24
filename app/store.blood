@@ -1,0 +1,79 @@
+// Atomic filesystem persistence for Necronomicon state, history, and agent exports.
+namespace app
+
+/// Storage error returned by filesystem persistence helpers.
+pub struct StoreError {
+    pub message: str,
+}
+
+/// Resolves the default Necronomicon data directory from environment variables.
+pub fn default_data_dir() -> str needs { std.sys.Env } {
+    if std.sys.Env.var("NECRONOMICON_HOME") is .Some(dir) && !dir.is_empty() {
+        return dir
+    }
+    if std.sys.Env.var("HOME") is .Some(home) && !home.is_empty() {
+        return std.path.join(home, ".local/share/necronomicon")
+    }
+    ".necronomicon"
+}
+
+/// Loads `state.json` from `data_dir`, returning an empty `GrimoireState` if absent.
+pub fn load_state(data_dir: str) -> core.GrimoireState needs { std.sys.Fs } fails { StoreError } {
+    let path = std.path.join(data_dir, "state.json")
+    let exists = try { std.sys.Fs.exists(path)? } catch {
+        _ => fail StoreError { message: "Failed to stat $path" }
+    }
+    if !exists {
+        return core.GrimoireState {}
+    }
+    let text = try { std.sys.Fs.read_text(path)? } catch {
+        _ => fail StoreError { message: "Failed to read $path" }
+    }
+    if std.text.trim(text).is_empty() {
+        return core.GrimoireState {}
+    }
+    try { core.decode_state_json(text)? } catch {
+        _ => fail StoreError { message: "Malformed JSON in $path" }
+    }
+}
+
+/// Atomically writes `state.json` into `data_dir`.
+pub fn save_state(data_dir: str, state: core.GrimoireState) needs { std.sys.Fs } fails { StoreError } {
+    try {
+        std.sys.Fs.make_dir_all(data_dir)?
+        let path = std.path.join(data_dir, "state.json")
+        let encoded = core.encode_state_json(state)
+        std.sys.Fs.write_atomic(path, std.bytes.of_str(encoded).view_of())?
+    } catch {
+        _ => fail StoreError { message: "Failed to save state in $data_dir" }
+    }
+}
+
+/// Appends one JSONL snapshot line to `history.jsonl` inside `data_dir`.
+pub fn append_history(data_dir: str, entry: core.HistoryEntry) needs { std.sys.Fs } fails { StoreError } {
+    try {
+        std.sys.Fs.make_dir_all(data_dir)?
+        let path = std.path.join(data_dir, "history.jsonl")
+        let line = "${core.encode_history_entry_json(entry)}\n"
+        let fd = std.sys.Fs.open(path, std.sys.OpenHow.Append)?
+        defer std.sys.Fs.close_quiet(move fd)
+        std.sys.Fs.write_all(fd, std.bytes.of_str(line).view_of())?
+    } catch {
+        _ => fail StoreError { message: "Failed to append history in $data_dir" }
+    }
+}
+
+/// Writes `GRIMOIRE.md`, `grimoire.json`, and `SKILL.md` atomically into `out_dir`.
+pub fn export_agent_bundle(out_dir: str, state: core.GrimoireState) needs { std.sys.Fs } fails { StoreError } {
+    try {
+        std.sys.Fs.make_dir_all(out_dir)?
+        let md = core.render_grimoire_md(state)
+        let js = core.render_grimoire_json(state)
+        let sk = core.render_agent_skill_md()
+        std.sys.Fs.write_atomic(std.path.join(out_dir, "GRIMOIRE.md"), std.bytes.of_str(md).view_of())?
+        std.sys.Fs.write_atomic(std.path.join(out_dir, "grimoire.json"), std.bytes.of_str(js).view_of())?
+        std.sys.Fs.write_atomic(std.path.join(out_dir, "SKILL.md"), std.bytes.of_str(sk).view_of())?
+    } catch {
+        _ => fail StoreError { message: "Failed to export agent bundle to $out_dir" }
+    }
+}

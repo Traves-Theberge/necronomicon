@@ -1,0 +1,209 @@
+// Extracts GitHub owner/repo references from plain text, Markdown, and Discord JSON.
+namespace core
+
+/// A GitHub repository reference extracted from text or a Discord message.
+pub struct ExtractedMention {
+    pub owner: str,
+    pub name: str,
+    pub full_name: str,
+    pub mention: Option<DiscordMention> = .None,
+}
+
+priv fn is_owner_char(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '-' || b == '_'
+}
+
+priv fn is_repo_char(b: u8) -> bool {
+    is_owner_char(b) || b == '.'
+}
+
+priv fn is_reserved_owner(owner_low: str) -> bool {
+    match owner_low {
+        "topics" | "search" | "orgs" | "sponsors" | "settings" | "features"
+            | "explore" | "marketplace" | "collections" | "events" | "about"
+            | "pricing" | "login" | "join" | "notifications" | "issues" | "pulls"
+            | "trending" | "site" | "security" | "enterprise" => true,
+        _ => false,
+    }
+}
+
+priv fn trim_repo_suffix(raw: str) -> str {
+    let s = raw.clone()
+    // Strip common trailing punctuation from prose or markdown.
+    while !s.is_empty() {
+        let last = s.byte(s.len() - 1)
+        if last == '.' || last == ',' || last == ';' || last == ':' || last == ')' || last == ']' || last == '>' || last == '"' || last == '\'' || last == '`' || last == '?' || last == '!' {
+            s = s[0..s.len() - 1].clone()
+        } else {
+            break
+        }
+    }
+    if s.ends_with(".git") && s.len() > 4 {
+        s = s[0..s.len() - 4].clone()
+    }
+    s
+}
+
+priv fn parse_owner_repo_at(text: str, start: u64) -> Option<(str, str)> {
+    let n = text.len()
+    let i = start
+    if i >= n { return .None }
+    let owner_start = i
+    while i < n && is_owner_char(text.byte(i)) { i += 1 }
+    if i == owner_start || i >= n || text.byte(i) != '/' { return .None }
+    let owner = text[owner_start..i].clone()
+    if is_reserved_owner(ascii_lower(owner)) { return .None }
+    i += 1
+    let repo_start = i
+    while i < n && is_repo_char(text.byte(i)) { i += 1 }
+    if i == repo_start { return .None }
+    let repo = trim_repo_suffix(text[repo_start..i].clone())
+    if repo.is_empty() || repo == "." || repo == ".." { return .None }
+    .Some((owner, repo))
+}
+
+priv fn push_unique_mention(mut out: Vec<ExtractedMention>, mut seen: Set<str>, owner: str, name: str, mention: Option<DiscordMention>) {
+    let full = "$owner/$name"
+    let key = ascii_lower(full)
+    if seen.contains(key) { return }
+    seen.insert(key)
+    out.push(ExtractedMention { owner: owner.clone(), name: name.clone(), full_name: full, mention: mention.clone() })
+}
+
+priv fn scan_prefix(text: str, prefix: str, mention: Option<DiscordMention>, mut out: Vec<ExtractedMention>, mut seen: Set<str>) {
+    let pos = 0u64
+    loop {
+        let found: Option<u64> = try std.text.find_from(text, prefix, pos)
+        let .Some(at) = found else { break }
+        let after = at + prefix.len()
+        if parse_owner_repo_at(text, after) is .Some((owner, name)) {
+            let m_copy: Option<DiscordMention> = match mention {
+                .Some(dm) => .Some(DiscordMention {
+                    message_id: dm.message_id.clone(),
+                    channel_id: dm.channel_id.clone(),
+                    author: dm.author.clone(),
+                    timestamp: dm.timestamp.clone(),
+                    excerpt: dm.excerpt.clone(),
+                    url: dm.url.clone(),
+                }),
+                .None => .None,
+            }
+            push_unique_mention(mut out, mut seen, owner, name, m_copy)
+        }
+        pos = after
+    }
+}
+
+/// Extracts unique GitHub `owner/repo` references from arbitrary text or Markdown.
+pub fn extract_github_repos(text: str) -> Vec<ExtractedMention> {
+    let out: Vec<ExtractedMention> = []
+    let seen: Set<str> = Set.new()
+    scan_prefix(text, "https://github.com/", .None, mut out, mut seen)
+    scan_prefix(text, "http://github.com/", .None, mut out, mut seen)
+    scan_prefix(text, "github.com/", .None, mut out, mut seen)
+    scan_prefix(text, "github:", .None, mut out, mut seen)
+    out
+}
+
+priv fn excerpt_of(content: str) -> str {
+    let t = std.text.trim(content)
+    let limit = 200u64
+    if t.len() <= limit { return t }
+    let cut = t.floor_char_boundary(limit)
+    "${t[0..cut]}..."
+}
+
+priv fn scan_discord_message(msg: std.json.Value, guild_id: str, channel_id: str, mut out: Vec<ExtractedMention>, mut seen: Set<str>) {
+    let msg_id = json_str(msg, "id", "")
+    let content = json_str(msg, "content", "")
+    let timestamp = json_str(msg, "timestamp", "")
+    let author = match msg.get_view("author") {
+        .Some(a) => {
+            let u = json_str(a, "username", "")
+            if !u.is_empty() { u } else { json_str(a, "name", "") }
+        }
+        .None => "",
+    }
+    let msg_url = if !guild_id.is_empty() && !channel_id.is_empty() && !msg_id.is_empty() {
+        "https://discord.com/channels/$guild_id/$channel_id/$msg_id"
+    } else {
+        DEFAULT_DISCORD_CHANNEL_URL
+    }
+    let dm = DiscordMention {
+        message_id: msg_id,
+        channel_id: channel_id.clone(),
+        author,
+        timestamp,
+        excerpt: excerpt_of(content),
+        url: msg_url,
+    }
+    let combined = content.clone()
+    if msg.get_view("embeds") is .Some(embeds) && embeds.is_array() {
+        for i in 0..embeds.len() {
+            if embeds.at_view(i) is .Some(emb) {
+                let eu = json_str(emb, "url", "")
+                if !eu.is_empty() { combined.push("\n$eu") }
+                let ed = json_str(emb, "description", "")
+                if !ed.is_empty() { combined.push("\n$ed") }
+                if emb.get_view("fields") is .Some(fields) && fields.is_array() {
+                    for j in 0..fields.len() {
+                        if fields.at_view(j) is .Some(fld) {
+                            let fv = json_str(fld, "value", "")
+                            if !fv.is_empty() { combined.push("\n$fv") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    scan_prefix(combined, "https://github.com/", .Some(dm.clone()), mut out, mut seen)
+    scan_prefix(combined, "http://github.com/", .Some(dm.clone()), mut out, mut seen)
+    scan_prefix(combined, "github.com/", .Some(dm.clone()), mut out, mut seen)
+    scan_prefix(combined, "github:", .Some(dm), mut out, mut seen)
+}
+
+/// Extracts GitHub repos and Discord provenance from either a Discord Bot API message array
+/// or a DiscordChatExporter JSON object (`{"guild": ..., "channel": ..., "messages": [...]}`).
+pub fn extract_from_discord_json(json_text: str, default_guild_id: str, default_channel_id: str) -> Vec<ExtractedMention> fails { std.json.Bad } {
+    let root = std.json.Value.parse(json_text)?
+    let out: Vec<ExtractedMention> = []
+    let seen: Set<str> = Set.new()
+    if root.is_array() {
+        for i in 0..root.len() {
+            if root.at_view(i) is .Some(msg) && msg.is_object() {
+                scan_discord_message(msg, default_guild_id, default_channel_id, mut out, mut seen)
+            }
+        }
+        return out
+    }
+    if root.is_object() {
+        let guild_id = match root.get_view("guild") {
+            .Some(g) => json_str(g, "id", default_guild_id),
+            .None => default_guild_id.clone(),
+        }
+        let channel_id = match root.get_view("channel") {
+            .Some(c) => json_str(c, "id", default_channel_id),
+            .None => default_channel_id.clone(),
+        }
+        if root.get_view("messages") is .Some(msgs) && msgs.is_array() {
+            for i in 0..msgs.len() {
+                if msgs.at_view(i) is .Some(msg) && msg.is_object() {
+                    scan_discord_message(msg, guild_id, channel_id, mut out, mut seen)
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Extracts GitHub repos from text or Discord JSON, auto-detecting JSON format.
+pub fn extract_any(text: str, guild_id: str, channel_id: str) -> Vec<ExtractedMention> {
+    let trimmed = std.text.trim(text)
+    if trimmed.starts_with("[") || trimmed.starts_with("{") {
+        let parsed: Option<Vec<ExtractedMention>> = try extract_from_discord_json(trimmed, guild_id, channel_id)
+        if parsed is .Some(list) {
+            return list
+        }
+    }
+    extract_github_repos(text)
+}

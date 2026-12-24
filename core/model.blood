@@ -1,0 +1,705 @@
+// Core data model, formatting helpers, and explicit JSON codecs for Necronomicon.
+namespace core
+
+pub const VERSION: str = "0.1.0"
+pub const DEFAULT_DISCORD_GUILD_ID: str = "1585068616708128942"
+pub const DEFAULT_DISCORD_CHANNEL_ID: str = "1585125223873908777"
+pub const DEFAULT_DISCORD_CHANNEL_URL: str = "https://discord.com/channels/1585068616708128942/1585125223873908777"
+
+/// Lovecraftian Necronomicon (Kitab al-Azif) chapter classification.
+@derive(Copy, Eq)
+pub enum Category {
+    Daemons,
+    Spells,
+    Charms,
+    Gates,
+    Relics,
+    Tomes,
+}
+
+/// How much of a repository is written in Blood vs regular languages.
+@derive(Copy, Eq)
+pub enum PurityTier {
+    PureBlood,
+    BloodFirst,
+    Hybrid,
+    BloodTouched,
+    Unmeasured,
+}
+
+/// Traction tier using Lovecraftian cosmic hierarchy.
+@derive(Copy, Eq)
+pub enum LoreRank {
+    OuterGod,
+    GreatOldOne,
+    ElderThing,
+    Servitor,
+    Awakening,
+    Whisper,
+}
+
+/// One regular language's byte count from GitHub's language breakdown.
+pub struct LangBytes {
+    pub language: str,
+    pub bytes: u64,
+}
+
+/// One reference to a repository spotted in a Discord message or export.
+pub struct DiscordMention {
+    pub message_id: str,
+    pub channel_id: str,
+    pub author: str,
+    pub timestamp: str,
+    pub excerpt: str,
+    pub url: str,
+}
+
+/// One tracked Blood ecosystem repository.
+pub struct Project {
+    pub full_name: str,
+    pub owner: str,
+    pub name: str,
+    pub html_url: str,
+    pub homepage: str = "",
+    pub description: str = "",
+    pub license: str = "",
+    pub default_branch: str = "main",
+    pub topics: Vec<str> = [],
+    pub sources: Vec<str> = [],
+    pub stars: u64 = 0,
+    pub forks: u64 = 0,
+    pub watchers: u64 = 0,
+    pub open_issues: u64 = 0,
+    pub release_count: u64 = 0,
+    pub latest_release: str = "",
+    pub archived: bool = false,
+    pub created_at: str = "",
+    pub pushed_at: str = "",
+    pub first_seen_epoch: i64 = 0,
+    pub last_synced_epoch: i64 = 0,
+    pub prev_stars: u64 = 0,
+    pub prev_forks: u64 = 0,
+    pub stars_delta: i64 = 0,
+    pub forks_delta: i64 = 0,
+    pub blood_files: u64 = 0,
+    pub blood_bytes: u64 = 0,
+    pub has_package_blood: bool = false,
+    pub has_workspace_blood: bool = false,
+    pub tree_truncated: bool = false,
+    pub regular_bytes: u64 = 0,
+    pub languages: Vec<LangBytes> = [],
+    pub blood_ratio: f64 = 0.0,
+    pub purity: PurityTier = .Unmeasured,
+    pub category: Category = .Tomes,
+    pub category_reason: str = "",
+    pub score: f64 = 0.0,
+    pub lore_rank: LoreRank = .Whisper,
+    pub discord_mentions: Vec<DiscordMention> = [],
+}
+
+/// Baseline repo/file counts for a regular programming language on GitHub.
+pub struct LanguageCensusEntry {
+    pub language: str,
+    pub repo_count: u64,
+    pub code_file_count: u64 = 0,
+}
+
+/// Point-in-time snapshot comparing Blood adoption against regular languages.
+pub struct BloodShareSnapshot {
+    pub captured_epoch: i64 = 0,
+    pub captured_at: str = "",
+    pub blood_topic_repos: u64 = 0,
+    pub blood_package_manifests: u64 = 0,
+    pub blood_source_files: u64 = 0,
+    pub regular_languages: Vec<LanguageCensusEntry> = [],
+    pub total_regular_repos: u64 = 0,
+    pub blood_repo_share_ppm: f64 = 0.0,
+    pub blood_vs_rust_pct: f64 = 0.0,
+    pub catalog_projects: u64 = 0,
+    pub catalog_blood_bytes: u64 = 0,
+    pub catalog_regular_bytes: u64 = 0,
+    pub catalog_blood_pct: f64 = 0.0,
+    pub pure_blood_count: u64 = 0,
+    pub blood_first_count: u64 = 0,
+    pub hybrid_count: u64 = 0,
+    pub blood_touched_count: u64 = 0,
+    pub census_partial: bool = false,
+    pub census_note: str = "",
+}
+
+/// Full persisted Necronomicon state.
+pub struct GrimoireState {
+    pub schema_version: u64 = 1,
+    pub discord_guild_id: str = DEFAULT_DISCORD_GUILD_ID,
+    pub discord_channel_id: str = DEFAULT_DISCORD_CHANNEL_ID,
+    pub last_discord_message_id: str = "",
+    pub last_sync_epoch: i64 = 0,
+    pub last_sync_at: str = "",
+    pub last_census_epoch: i64 = 0,
+    pub projects: Vec<Project> = [],
+    pub latest_share: Option<BloodShareSnapshot> = .None,
+    pub share_history: Vec<BloodShareSnapshot> = [],
+}
+
+/// One append-only history.jsonl row recorded after each sync.
+pub struct HistoryEntry {
+    pub captured_epoch: i64,
+    pub captured_at: str,
+    pub project_count: u64,
+    pub total_stars: u64,
+    pub catalog_blood_pct: f64,
+    pub blood_topic_repos: u64,
+    pub blood_source_files: u64,
+    pub blood_repo_share_ppm: f64,
+}
+
+/// Canonical lowercase key for `Project`.
+pub fn Project.key(p: Project) -> str {
+    ascii_lower(p.full_name)
+}
+
+/// Creates a minimal candidate `Project` for an `owner/repo` pair.
+pub fn Project.candidate(owner: str, name: str, source: str, now_epoch: i64) -> Project {
+    let full = "$owner/$name"
+    let sources: Vec<str> = []
+    if !source.is_empty() {
+        sources.push(source.clone())
+    }
+    Project {
+        full_name: full.clone(),
+        owner: owner.clone(),
+        name: name.clone(),
+        html_url: "https://github.com/$full",
+        sources,
+        first_seen_epoch: now_epoch,
+    }
+}
+
+/// Adds `source` if not already present.
+pub fn add_unique_str(mut xs: Vec<str>, value: str) {
+    if value.is_empty() { return }
+    let want = ascii_lower(value)
+    for item in xs {
+        if ascii_lower(item) == want { return }
+    }
+    xs.push(value.clone())
+}
+
+/// Lowercases ASCII A-Z bytes; preserves all other UTF-8 bytes unchanged.
+pub fn ascii_lower(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b >= 'A' && b <= 'Z' {
+            out.push_byte(b + 32)
+        } else {
+            out.push_byte(b)
+        }
+    }
+    out.into_str_lossy()
+}
+
+/// Formats `v` with fixed decimal places (e.g. `12.34`), avoiding scientific notation.
+pub fn format_fixed(v: f64, decimals: u64) -> str {
+    if std.f64.is_nan(v) { return "0" }
+    let neg = v < 0.0
+    let abs_v = if neg { -v } else { v }
+    let scale = 1u64
+    for _ in 0..decimals {
+        scale = scale * 10
+    }
+    let scaled_f = std.f64.round(abs_v * scale.to_f64())
+    let scaled = if scaled_f < 0.0 { 0u64 } else { scaled_f.to_u64() }
+    let whole = scaled / scale
+    let frac = scaled % scale
+    let out = ""
+    if neg && scaled > 0 { out.push("-") }
+    std.text.push_u64(mut out, whole)
+    if decimals > 0 {
+        out.push(".")
+        let frac_s = ""
+        std.text.push_u64(mut frac_s, frac)
+        if frac_s.len() < decimals {
+            for _ in 0..(decimals - frac_s.len()) {
+                out.push("0")
+            }
+        }
+        out.push(frac_s)
+    }
+    out
+}
+
+/// Formats a `u64` with comma thousands separators (e.g. `58,240`).
+pub fn format_u64_commas(n: u64) -> str {
+    let raw = ""
+    std.text.push_u64(mut raw, n)
+    let len = raw.len()
+    if len <= 3 { return raw }
+    let out = std.bytes.Bytes.with_capacity(len + len / 3)
+    for i in 0..len {
+        if i > 0 && (len - i) % 3 == 0 {
+            out.push_byte(',')
+        }
+        out.push_byte(raw.byte(i))
+    }
+    out.into_str_lossy()
+}
+
+/// Formats a byte count into a compact human-readable string (`14.2 KiB`, `3.1 MiB`, etc.).
+pub fn format_bytes(n: u64) -> str {
+    if n < 1024 {
+        let out = ""
+        std.text.push_u64(mut out, n)
+        out.push(" B")
+        return out
+    }
+    let nf = n.to_f64()
+    if n < 1_048_576 {
+        return "${format_fixed(nf / 1024.0, 1)} KiB"
+    }
+    if n < 1_073_741_824 {
+        return "${format_fixed(nf / 1_048_576.0, 1)} MiB"
+    }
+    "${format_fixed(nf / 1_073_741_824.0, 2)} GiB"
+}
+
+/// Formats a signed `i64` delta with explicit `+` for positive values.
+pub fn format_delta_i64(d: i64) -> str {
+    if d > 0 {
+        let s = "+"
+        std.text.push_i64(mut s, d)
+        return s
+    }
+    let s = ""
+    std.text.push_i64(mut s, d)
+    s
+}
+
+/// String slug for `PurityTier`.
+pub fn PurityTier.slug(t: PurityTier) -> str {
+    match t {
+        .PureBlood => "pure_blood",
+        .BloodFirst => "blood_first",
+        .Hybrid => "hybrid",
+        .BloodTouched => "blood_touched",
+        .Unmeasured => "unmeasured",
+    }
+}
+
+/// Display label for `PurityTier`.
+pub fn PurityTier.label(t: PurityTier) -> str {
+    match t {
+        .PureBlood => "Pure Blood",
+        .BloodFirst => "Blood-First",
+        .Hybrid => "Hybrid",
+        .BloodTouched => "Blood-Touched",
+        .Unmeasured => "Unmeasured",
+    }
+}
+
+/// Parses a `PurityTier` slug.
+pub fn PurityTier.parse(s: str) -> PurityTier {
+    match ascii_lower(s) {
+        "pure_blood" => .PureBlood,
+        "blood_first" => .BloodFirst,
+        "hybrid" => .Hybrid,
+        "blood_touched" => .BloodTouched,
+        _ => .Unmeasured,
+    }
+}
+
+/// String slug for `LoreRank`.
+pub fn LoreRank.slug(r: LoreRank) -> str {
+    match r {
+        .OuterGod => "outer_god",
+        .GreatOldOne => "great_old_one",
+        .ElderThing => "elder_thing",
+        .Servitor => "servitor",
+        .Awakening => "awakening",
+        .Whisper => "whisper",
+    }
+}
+
+/// Display label for `LoreRank`.
+pub fn LoreRank.label(r: LoreRank) -> str {
+    match r {
+        .OuterGod => "Outer God",
+        .GreatOldOne => "Great Old One",
+        .ElderThing => "Elder Thing",
+        .Servitor => "Servitor",
+        .Awakening => "Awakening",
+        .Whisper => "Whisper",
+    }
+}
+
+/// Parses a `LoreRank` slug.
+pub fn LoreRank.parse(s: str) -> LoreRank {
+    match ascii_lower(s) {
+        "outer_god" => .OuterGod,
+        "great_old_one" => .GreatOldOne,
+        "elder_thing" => .ElderThing,
+        "servitor" => .Servitor,
+        "awakening" => .Awakening,
+        _ => .Whisper,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// JSON Value helpers
+// ---------------------------------------------------------------------------
+
+pub fn json_str(v: std.json.Value, key: str, fallback: str) -> str {
+    match v.get_view(key) {
+        .Some(f) => f.as_str() ?? fallback.clone(),
+        .None => fallback.clone(),
+    }
+}
+
+pub fn json_u64(v: std.json.Value, key: str, fallback: u64) -> u64 {
+    match v.get_view(key) {
+        .Some(f) => f.as_u64() ?? fallback,
+        .None => fallback,
+    }
+}
+
+pub fn json_i64(v: std.json.Value, key: str, fallback: i64) -> i64 {
+    match v.get_view(key) {
+        .Some(f) => f.as_i64() ?? fallback,
+        .None => fallback,
+    }
+}
+
+pub fn json_f64(v: std.json.Value, key: str, fallback: f64) -> f64 {
+    match v.get_view(key) {
+        .Some(f) => f.as_f64() ?? fallback,
+        .None => fallback,
+    }
+}
+
+pub fn json_bool(v: std.json.Value, key: str, fallback: bool) -> bool {
+    match v.get_view(key) {
+        .Some(f) => f.as_bool() ?? fallback,
+        .None => fallback,
+    }
+}
+
+pub fn json_str_vec(v: std.json.Value, key: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let .Some(arr) = v.get_view(key) else { return out }
+    if !arr.is_array() { return out }
+    for i in 0..arr.len() {
+        if arr.at_view(i) is .Some(item) {
+            if item.as_str() is .Some(s) {
+                out.push(s)
+            }
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Explicit JSON Encoders & Decoders
+// ---------------------------------------------------------------------------
+
+pub fn write_project_json(mut w: std.json.Writer, p: Project) {
+    w.begin_object()
+    w.field_str("full_name", p.full_name)
+    w.field_str("owner", p.owner)
+    w.field_str("name", p.name)
+    w.field_str("html_url", p.html_url)
+    w.field_str("homepage", p.homepage)
+    w.field_str("description", p.description)
+    w.field_str("license", p.license)
+    w.field_str("default_branch", p.default_branch)
+    w.key("topics")
+    w.begin_array()
+    for t in p.topics { w.str(t) }
+    w.end_array()
+    w.key("sources")
+    w.begin_array()
+    for s in p.sources { w.str(s) }
+    w.end_array()
+    w.field_u64("stars", p.stars)
+    w.field_u64("forks", p.forks)
+    w.field_u64("watchers", p.watchers)
+    w.field_u64("open_issues", p.open_issues)
+    w.field_u64("release_count", p.release_count)
+    w.field_str("latest_release", p.latest_release)
+    w.field_bool("archived", p.archived)
+    w.field_str("created_at", p.created_at)
+    w.field_str("pushed_at", p.pushed_at)
+    w.field_i64("first_seen_epoch", p.first_seen_epoch)
+    w.field_i64("last_synced_epoch", p.last_synced_epoch)
+    w.field_u64("prev_stars", p.prev_stars)
+    w.field_u64("prev_forks", p.prev_forks)
+    w.field_i64("stars_delta", p.stars_delta)
+    w.field_i64("forks_delta", p.forks_delta)
+    w.field_u64("blood_files", p.blood_files)
+    w.field_u64("blood_bytes", p.blood_bytes)
+    w.field_bool("has_package_blood", p.has_package_blood)
+    w.field_bool("has_workspace_blood", p.has_workspace_blood)
+    w.field_bool("tree_truncated", p.tree_truncated)
+    w.field_u64("regular_bytes", p.regular_bytes)
+    w.key("languages")
+    w.begin_array()
+    for lb in p.languages {
+        w.begin_object()
+        w.field_str("language", lb.language)
+        w.field_u64("bytes", lb.bytes)
+        w.end_object()
+    }
+    w.end_array()
+    w.field_f64("blood_ratio", p.blood_ratio)
+    w.field_str("purity", p.purity.slug())
+    w.field_str("category", p.category.slug())
+    w.field_str("category_reason", p.category_reason)
+    w.field_f64("score", p.score)
+    w.field_str("lore_rank", p.lore_rank.slug())
+    w.key("discord_mentions")
+    w.begin_array()
+    for m in p.discord_mentions {
+        w.begin_object()
+        w.field_str("message_id", m.message_id)
+        w.field_str("channel_id", m.channel_id)
+        w.field_str("author", m.author)
+        w.field_str("timestamp", m.timestamp)
+        w.field_str("excerpt", m.excerpt)
+        w.field_str("url", m.url)
+        w.end_object()
+    }
+    w.end_array()
+    w.end_object()
+}
+
+pub fn decode_project_json(v: std.json.Value) -> Project {
+    let languages: Vec<LangBytes> = []
+    if v.get_view("languages") is .Some(arr) && arr.is_array() {
+        for i in 0..arr.len() {
+            if arr.at_view(i) is .Some(item) {
+                let lang = json_str(item, "language", "")
+                let bytes = json_u64(item, "bytes", 0)
+                if !lang.is_empty() {
+                    languages.push(LangBytes { language: lang, bytes })
+                }
+            }
+        }
+    }
+    let mentions: Vec<DiscordMention> = []
+    if v.get_view("discord_mentions") is .Some(arr) && arr.is_array() {
+        for i in 0..arr.len() {
+            if arr.at_view(i) is .Some(item) {
+                mentions.push(DiscordMention {
+                    message_id: json_str(item, "message_id", ""),
+                    channel_id: json_str(item, "channel_id", ""),
+                    author: json_str(item, "author", ""),
+                    timestamp: json_str(item, "timestamp", ""),
+                    excerpt: json_str(item, "excerpt", ""),
+                    url: json_str(item, "url", ""),
+                })
+            }
+        }
+    }
+    let cat = Category.parse(json_str(v, "category", "tomes")) ?? .Tomes
+    Project {
+        full_name: json_str(v, "full_name", ""),
+        owner: json_str(v, "owner", ""),
+        name: json_str(v, "name", ""),
+        html_url: json_str(v, "html_url", ""),
+        homepage: json_str(v, "homepage", ""),
+        description: json_str(v, "description", ""),
+        license: json_str(v, "license", ""),
+        default_branch: json_str(v, "default_branch", "main"),
+        topics: json_str_vec(v, "topics"),
+        sources: json_str_vec(v, "sources"),
+        stars: json_u64(v, "stars", 0),
+        forks: json_u64(v, "forks", 0),
+        watchers: json_u64(v, "watchers", 0),
+        open_issues: json_u64(v, "open_issues", 0),
+        release_count: json_u64(v, "release_count", 0),
+        latest_release: json_str(v, "latest_release", ""),
+        archived: json_bool(v, "archived", false),
+        created_at: json_str(v, "created_at", ""),
+        pushed_at: json_str(v, "pushed_at", ""),
+        first_seen_epoch: json_i64(v, "first_seen_epoch", 0),
+        last_synced_epoch: json_i64(v, "last_synced_epoch", 0),
+        prev_stars: json_u64(v, "prev_stars", 0),
+        prev_forks: json_u64(v, "prev_forks", 0),
+        stars_delta: json_i64(v, "stars_delta", 0),
+        forks_delta: json_i64(v, "forks_delta", 0),
+        blood_files: json_u64(v, "blood_files", 0),
+        blood_bytes: json_u64(v, "blood_bytes", 0),
+        has_package_blood: json_bool(v, "has_package_blood", false),
+        has_workspace_blood: json_bool(v, "has_workspace_blood", false),
+        tree_truncated: json_bool(v, "tree_truncated", false),
+        regular_bytes: json_u64(v, "regular_bytes", 0),
+        languages,
+        blood_ratio: json_f64(v, "blood_ratio", 0.0),
+        purity: PurityTier.parse(json_str(v, "purity", "unmeasured")),
+        category: cat,
+        category_reason: json_str(v, "category_reason", ""),
+        score: json_f64(v, "score", 0.0),
+        lore_rank: LoreRank.parse(json_str(v, "lore_rank", "whisper")),
+        discord_mentions: mentions,
+    }
+}
+
+pub fn write_share_json(mut w: std.json.Writer, s: BloodShareSnapshot) {
+    w.begin_object()
+    w.field_i64("captured_epoch", s.captured_epoch)
+    w.field_str("captured_at", s.captured_at)
+    w.field_u64("blood_topic_repos", s.blood_topic_repos)
+    w.field_u64("blood_package_manifests", s.blood_package_manifests)
+    w.field_u64("blood_source_files", s.blood_source_files)
+    w.key("regular_languages")
+    w.begin_array()
+    for e in s.regular_languages {
+        w.begin_object()
+        w.field_str("language", e.language)
+        w.field_u64("repo_count", e.repo_count)
+        w.field_u64("code_file_count", e.code_file_count)
+        w.end_object()
+    }
+    w.end_array()
+    w.field_u64("total_regular_repos", s.total_regular_repos)
+    w.field_f64("blood_repo_share_ppm", s.blood_repo_share_ppm)
+    w.field_f64("blood_vs_rust_pct", s.blood_vs_rust_pct)
+    w.field_u64("catalog_projects", s.catalog_projects)
+    w.field_u64("catalog_blood_bytes", s.catalog_blood_bytes)
+    w.field_u64("catalog_regular_bytes", s.catalog_regular_bytes)
+    w.field_f64("catalog_blood_pct", s.catalog_blood_pct)
+    w.field_u64("pure_blood_count", s.pure_blood_count)
+    w.field_u64("blood_first_count", s.blood_first_count)
+    w.field_u64("hybrid_count", s.hybrid_count)
+    w.field_u64("blood_touched_count", s.blood_touched_count)
+    w.field_bool("census_partial", s.census_partial)
+    w.field_str("census_note", s.census_note)
+    w.end_object()
+}
+
+pub fn decode_share_json(v: std.json.Value) -> BloodShareSnapshot {
+    let regs: Vec<LanguageCensusEntry> = []
+    if v.get_view("regular_languages") is .Some(arr) && arr.is_array() {
+        for i in 0..arr.len() {
+            if arr.at_view(i) is .Some(item) {
+                let lang = json_str(item, "language", "")
+                if !lang.is_empty() {
+                    regs.push(LanguageCensusEntry {
+                        language: lang,
+                        repo_count: json_u64(item, "repo_count", 0),
+                        code_file_count: json_u64(item, "code_file_count", 0),
+                    })
+                }
+            }
+        }
+    }
+    BloodShareSnapshot {
+        captured_epoch: json_i64(v, "captured_epoch", 0),
+        captured_at: json_str(v, "captured_at", ""),
+        blood_topic_repos: json_u64(v, "blood_topic_repos", 0),
+        blood_package_manifests: json_u64(v, "blood_package_manifests", 0),
+        blood_source_files: json_u64(v, "blood_source_files", 0),
+        regular_languages: regs,
+        total_regular_repos: json_u64(v, "total_regular_repos", 0),
+        blood_repo_share_ppm: json_f64(v, "blood_repo_share_ppm", 0.0),
+        blood_vs_rust_pct: json_f64(v, "blood_vs_rust_pct", 0.0),
+        catalog_projects: json_u64(v, "catalog_projects", 0),
+        catalog_blood_bytes: json_u64(v, "catalog_blood_bytes", 0),
+        catalog_regular_bytes: json_u64(v, "catalog_regular_bytes", 0),
+        catalog_blood_pct: json_f64(v, "catalog_blood_pct", 0.0),
+        pure_blood_count: json_u64(v, "pure_blood_count", 0),
+        blood_first_count: json_u64(v, "blood_first_count", 0),
+        hybrid_count: json_u64(v, "hybrid_count", 0),
+        blood_touched_count: json_u64(v, "blood_touched_count", 0),
+        census_partial: json_bool(v, "census_partial", false),
+        census_note: json_str(v, "census_note", ""),
+    }
+}
+
+pub fn encode_state_json(state: GrimoireState) -> str {
+    let w = std.json.Writer.new()
+    w.begin_object()
+    w.field_u64("schema_version", state.schema_version)
+    w.field_str("discord_guild_id", state.discord_guild_id)
+    w.field_str("discord_channel_id", state.discord_channel_id)
+    w.field_str("last_discord_message_id", state.last_discord_message_id)
+    w.field_i64("last_sync_epoch", state.last_sync_epoch)
+    w.field_str("last_sync_at", state.last_sync_at)
+    w.field_i64("last_census_epoch", state.last_census_epoch)
+    w.key("projects")
+    w.begin_array()
+    for p in state.projects {
+        write_project_json(mut w, p)
+    }
+    w.end_array()
+    match state.latest_share {
+        .Some(s) => {
+            w.key("latest_share")
+            write_share_json(mut w, s)
+        }
+        .None => w.field_null("latest_share"),
+    }
+    w.key("share_history")
+    w.begin_array()
+    for s in state.share_history {
+        write_share_json(mut w, s)
+    }
+    w.end_array()
+    w.end_object()
+    w.finish()
+}
+
+pub fn decode_state_json(text: str) -> GrimoireState fails { std.json.Bad } {
+    let v = std.json.Value.parse(text)?
+    let projects: Vec<Project> = []
+    if v.get_view("projects") is .Some(arr) && arr.is_array() {
+        for i in 0..arr.len() {
+            if arr.at_view(i) is .Some(item) {
+                let p = decode_project_json(item)
+                if !p.full_name.is_empty() {
+                    projects.push(move p)
+                }
+            }
+        }
+    }
+    let latest_share: Option<BloodShareSnapshot> = match v.get_view("latest_share") {
+        .Some(sv) => {
+            if sv.is_object() { .Some(decode_share_json(sv)) } else { .None }
+        }
+        .None => .None,
+    }
+    let share_history: Vec<BloodShareSnapshot> = []
+    if v.get_view("share_history") is .Some(arr) && arr.is_array() {
+        for i in 0..arr.len() {
+            if arr.at_view(i) is .Some(item) && item.is_object() {
+                share_history.push(decode_share_json(item))
+            }
+        }
+    }
+    GrimoireState {
+        schema_version: json_u64(v, "schema_version", 1),
+        discord_guild_id: json_str(v, "discord_guild_id", DEFAULT_DISCORD_GUILD_ID),
+        discord_channel_id: json_str(v, "discord_channel_id", DEFAULT_DISCORD_CHANNEL_ID),
+        last_discord_message_id: json_str(v, "last_discord_message_id", ""),
+        last_sync_epoch: json_i64(v, "last_sync_epoch", 0),
+        last_sync_at: json_str(v, "last_sync_at", ""),
+        last_census_epoch: json_i64(v, "last_census_epoch", 0),
+        projects,
+        latest_share,
+        share_history,
+    }
+}
+
+pub fn encode_history_entry_json(e: HistoryEntry) -> str {
+    let w = std.json.Writer.new()
+    w.begin_object()
+    w.field_i64("captured_epoch", e.captured_epoch)
+    w.field_str("captured_at", e.captured_at)
+    w.field_u64("project_count", e.project_count)
+    w.field_u64("total_stars", e.total_stars)
+    w.field_f64("catalog_blood_pct", e.catalog_blood_pct)
+    w.field_u64("blood_topic_repos", e.blood_topic_repos)
+    w.field_u64("blood_source_files", e.blood_source_files)
+    w.field_f64("blood_repo_share_ppm", e.blood_repo_share_ppm)
+    w.end_object()
+    w.finish()
+}

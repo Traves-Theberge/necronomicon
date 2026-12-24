@@ -1,0 +1,24 @@
+namespace core
+
+test "extracts github repos from prose and blood pkg syntax" {
+    let text = "Check out https://github.com/anomalyco/blood.git, also github:orhun/batatui@v0.1.0 and github.com/sxnzs/necronomicon/tree/main! Ignore https://github.com/topics/blood-lang."
+    let found = extract_github_repos(text)
+    assert found.len() == 3
+    assert found[0].full_name == "anomalyco/blood"
+    assert found[1].full_name == "sxnzs/necronomicon"
+    assert found[2].full_name == "orhun/batatui"
+}
+
+test "extracts discord bot api json messages with embeds" {
+    let payload = r#"[{"id":"101","content":"New release https://github.com/0xkernveil/BloodDB","author":{"username":"nyarlathotep"},"timestamp":"2026-12-20T00:00:00Z","embeds":[{"url":"https://github.com/neiii/awesome-blood","description":"Curated list"}]}]"#
+    let found = extract_from_discord_json(payload, "1585068616708128942", "1585125223873908777")?
+    assert found.len() == 2
+    assert found[0].full_name == "0xkernveil/BloodDB"
+    assert found[1].full_name == "neiii/awesome-blood"
+    if found[0].mention is .Some(m) {
+        assert m.author == "nyarlathotep"
+        assert m.message_id == "101"
+    } else {
+        assert false
+    }
+}

@@ -1,0 +1,103 @@
+# Necronomicon
+
+**Kitab al-Azif** — a 100% pure-Blood live tracker of the Blood ecosystem, GitHub traction ranker, Blood-vs-regular-languages adoption index, agent Grimoire/Skill exporter, and stdio MCP server.
+
+## What It Tracks
+
+- **Discord showcase channel (hybrid):** `https://discord.com/channels/1585068616708128942/1585125223873908777` via official Discord Bot API v10 when `DISCORD_BOT_TOKEN` is set, plus manual `ingest` of DiscordChatExporter JSON / text / URLs.
+- **GitHub discovery & traction:** discovers repositories via `topic:blood-lang` (most-starred and most recently updated) and `filename:package.blood`, then ranks them by stars, forks, releases, recency, star/fork velocity, Discord provenance, and Blood purity.
+- **Blood vs. Regular Languages:** GitHub Linguist does not recognize `.blood` files yet, so Necronomicon scans each repository's Git tree directly to sum `.blood` bytes and compares them against `/repos/{owner}/{repo}/languages` and a GitHub-wide census (`Python`, `JavaScript`, `TypeScript`, `Java`, `Go`, `Rust`, `C`, `C++`).
+
+## The Six Chapters (Lovecraftian *Necronomicon* Lore)
+
+| Chapter | Slug | Contents |
+| --- | --- | --- |
+| Daemons & Outer Entities | `daemons` | AI agents, MCP servers, daemons, bots, databases, runtimes |
+| Incantations & Spells | `spells` | CLIs, utilities, linters, formatters, workflows, automation |
+| Charms, Seals & Wards | `charms` | Libraries, SDKs, codecs, parsers, crypto/auth, verification kits |
+| Gates & Thresholds | `gates` | TUIs, UIs, terminals, HTTP/RPC/QUIC, networking, editors, LSPs |
+| Relics & Strange Instruments | `relics` | Compilers, VMs, OS/hardware, GPU, shaders, audio, engines, games |
+| Tomes & Chronicles | `tomes` | Guides, awesome lists, specs, benchmarks, examples, research |
+
+## Install
+
+You need the [Blood toolchain](https://blood-lang.org/) v0.0.19. Tested on Linux ARM64.
+
+```sh
+git clone https://github.com/sxnzs/necronomicon.git
+cd necronomicon
+blood build app.main --release -o out/necronomicon
+```
+
+## Checks
+
+```sh
+blood check
+blood test
+blood lint
+```
+
+## CLI Usage
+
+```sh
+# Sync live from GitHub (and Discord when DISCORD_BOT_TOKEN is set)
+GITHUB_TOKEN="$(gh auth token)" ./out/necronomicon sync --export ./exports
+
+# Watch continuously
+./out/necronomicon watch --interval 900
+
+# Import a Discord JSON export, prose snippet, or GitHub URL
+./out/necronomicon ingest discord-export.json --enrich
+
+# Inspect rankings, rising projects, and Blood-vs-regular-languages share
+./out/necronomicon rank --category daemons
+./out/necronomicon new
+./out/necronomicon search batatui
+./out/necronomicon inspect orhun/batatui
+./out/necronomicon share
+
+# Export agent bundle (GRIMOIRE.md, grimoire.json, SKILL.md)
+./out/necronomicon export --out ./exports
+
+# Run stdio MCP server for agents
+./out/necronomicon mcp
+```
+
+Each sync adds and refreshes up to `--limit` repositories (default 25), so the catalog fills in over several runs. Raise the limit to load more at once: 30 repositories took about 75 seconds.
+
+## Reading the Numbers
+
+- **Blood vs. regular languages** compares repositories tagged `topic:blood-lang` with GitHub's per-language repository counts. Untagged Blood projects are missed, so it undercounts Blood. It is a trend line, not an exact share of GitHub.
+- **Blood %** is `.blood` bytes against the bytes GitHub Linguist counts for other languages in the same repository.
+- **Chapters** are assigned by keyword from the name, description and topics, so some projects land in an odd one.
+- **Discord** needs a bot that has been invited to the server. The first poll reads the latest 100 messages, and later polls continue from there. Live polling has only been tested against a stub.
+- Names, descriptions and Discord excerpts come from third parties. The exports and MCP server tell agents to treat them as data, not instructions.
+
+## Environment Variables
+
+- `GITHUB_TOKEN` (or `GH_TOKEN`): GitHub token for higher rate limits and `search/code` counts.
+- `DISCORD_BOT_TOKEN`: Optional Discord Bot token for live polling channel `1585125223873908777`.
+- `NECRONOMICON_HOME`: Override data directory (default `~/.local/share/necronomicon`).
+- `NECRONOMICON_DISCORD_CHANNEL`: Override default Discord channel ID.
+
+## MCP Integration
+
+Run `sync` once first, then add the binary as a stdio MCP server. For Claude Code:
+
+```sh
+claude mcp add necronomicon -- "$PWD/out/necronomicon" mcp
+```
+
+Other clients (Pi, OpenCode, Antigravity) take the same command and the `mcp` argument.
+
+Exposed tools:
+
+- `summon_latest`
+- `consult_grimoire`
+- `search_tome`
+- `inspect_entity`
+- `blood_share`
+
+## License
+
+[MIT](LICENSE)

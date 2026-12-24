@@ -1,0 +1,409 @@
+// Pure-Blood GitHub REST API client over `http.Client`.
+// Note: pkg/http automatically sends `User-Agent: blood`, so we never add a duplicate User-Agent.
+// Always requests `Accept-Encoding: identity` because pkg/http does not auto-decompress gzip.
+namespace net
+
+/// GitHub API client configuration.
+pub struct GitHubConfig {
+    pub api_base: str = "https://api.github.com",
+    pub token: Option<str> = .None,
+    pub deep_code_census: bool = false,
+}
+
+/// Network or API failure returned by `net`.
+pub enum NetError {
+    Http { message: str },
+    RateLimited { reset_epoch: i64, message: str },
+    Parse { message: str },
+}
+
+/// Human-readable description of a `NetError`.
+pub fn NetError.describe(e: NetError) -> str {
+    match e {
+        .Http { message } => message.clone(),
+        .RateLimited { message, .. } => message.clone(),
+        .Parse { message } => message.clone(),
+    }
+}
+
+priv fn parse_opt_u64(s: Option<str>) -> Option<u64> {
+    let .Some(raw) = s else { return .None }
+    try std.text.parse_u64(std.text.trim(raw))
+}
+
+priv fn parse_opt_i64(s: Option<str>) -> Option<i64> {
+    let .Some(raw) = s else { return .None }
+    try std.text.parse_i64(std.text.trim(raw))
+}
+
+/// Performs a single authenticated (optional) GET to GitHub REST API.
+/// Returns `(status, body_text, rate_remaining, rate_reset_epoch)`.
+pub fn gh_get(cfg: GitHubConfig, path_and_query: str) -> (u16, str, Option<u64>, Option<i64>)
+    needs { http.Client } fails { NetError } {
+    let url = "${cfg.api_base}$path_and_query"
+    let req = http.ClientRequest.get(url)
+    let req = try {
+        let r1 = req.with_header("Accept", "application/vnd.github+json")?
+        let r2 = r1.with_header("X-GitHub-Api-Version", "2022-11-28")?
+        let r3 = r2.with_header("Accept-Encoding", "identity")?
+        match cfg.token {
+            .Some(tok) => {
+                if !tok.is_empty() { r3.with_bearer(tok)? } else { r3 }
+            }
+            .None => r3,
+        }
+    } catch {
+        _ => fail .Http { message: "Invalid header building GitHub request for $path_and_query" }
+    }
+    let resp = try {
+        http.Client.execute(req)?
+    } catch {
+        err => fail .Http { message: "GitHub request failed ($path_and_query): ${err.describe()}" }
+    }
+    let status = resp.status
+    let rem = parse_opt_u64(resp.header("X-RateLimit-Remaining"))
+    let reset = parse_opt_i64(resp.header("X-RateLimit-Reset"))
+    let body = std.text.from_utf8_lossy(resp.body.view_of())
+    if status == 429 || (status == 403 && (rem == .Some(0) || body.contains("rate limit exceeded"))) {
+        fail .RateLimited {
+            reset_epoch: reset ?? 0,
+            message: "GitHub rate limit exceeded on $path_and_query (status $status)",
+        }
+    }
+    (status, body, rem, reset)
+}
+
+/// Reads `full_name` from each search result, looking inside `nested_key` when it is non-empty.
+priv fn search_full_names(body: str, nested_key: str) -> Vec<str> {
+    let names: Vec<str> = []
+    let .Ok(root) = (try std.json.Value.parse(body)) else { return names }
+    let .Some(items) = root.get_view("items") else { return names }
+    if !items.is_array() { return names }
+    for i in 0..items.len() {
+        if items.at_view(i) is .Some(item) {
+            let full = if nested_key.is_empty() {
+                core.json_str(item, "full_name", "")
+            } else {
+                match item.get_view(nested_key) {
+                    .Some(inner) => core.json_str(inner, "full_name", ""),
+                    .None => "",
+                }
+            }
+            if !full.is_empty() { names.push(full) }
+        }
+    }
+    names
+}
+
+/// Alternates between two repository lists, dropping case-insensitive duplicates.
+pub fn interleave_unique(first: Vec<str>, second: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    let seen: Set<str> = Set.new()
+    let longest = if first.len() > second.len() { first.len() } else { second.len() }
+    for i in 0..longest {
+        if i < first.len() && !seen.contains(core.ascii_lower(first[i])) {
+            seen.insert(core.ascii_lower(first[i]))
+            out.push(first[i].clone())
+        }
+        if i < second.len() && !seen.contains(core.ascii_lower(second[i])) {
+            seen.insert(core.ascii_lower(second[i]))
+            out.push(second[i].clone())
+        }
+    }
+    out
+}
+
+/// Discovers Blood ecosystem repositories on GitHub, alternating most-starred with most recently
+/// updated so a capped sync sees both. Returns `(full_name, source_tag)` pairs.
+pub fn discover_blood_repos(cfg: GitHubConfig) -> Vec<(str, str)>
+    needs { http.Client } fails { NetError } {
+    let (st1, starred, _, _) = gh_get(cfg, "/search/repositories?q=topic:blood-lang&sort=stars&order=desc&per_page=100")?
+    if st1 != 200 { fail .Http { message: "GitHub repository search returned status $st1" } }
+    let (st2, updated, _, _) = gh_get(cfg, "/search/repositories?q=topic:blood-lang&sort=updated&order=desc&per_page=100")?
+    if st2 != 200 { fail .Http { message: "GitHub repository search returned status $st2" } }
+
+    let out: Vec<(str, str)> = []
+    let seen: Set<str> = Set.new()
+    for full in interleave_unique(search_full_names(starred, ""), search_full_names(updated, "")) {
+        seen.insert(core.ascii_lower(full))
+        out.push((full.clone(), "github-topic"))
+    }
+
+    // Manifest code search finds repos without the topic. It needs a token and has a stricter limit.
+    if cfg.token is .Some(tok) && !tok.is_empty() {
+        let code_res = try gh_get(cfg, "/search/code?q=filename:package.blood+NOT+repo:anomalyco/blood&per_page=100")
+        if code_res is .Ok((st3, body, _, _)) && st3 == 200 {
+            for full in search_full_names(body, "repository") {
+                let key = core.ascii_lower(full)
+                if !seen.contains(key) {
+                    seen.insert(key)
+                    out.push((full.clone(), "github-code"))
+                }
+            }
+        }
+    }
+    out
+}
+
+priv fn parse_languages_object(body: str) -> (Vec<core.LangBytes>, u64) {
+    let langs: Vec<core.LangBytes> = []
+    let total = 0u64
+    let cur = std.json.Cursor.new(std.bytes.of_str(body).view_of())
+    loop {
+        let next = try cur.next_field()
+        let .Ok(opt) = next else { break }
+        let .Some(field) = opt else { break }
+        let k = (try field.key_str()).ok() ?? ""
+        let b = (try field.value.as_u64()).ok() ?? 0
+        if !k.is_empty() && b > 0 {
+            langs.push(core.LangBytes { language: k, bytes: b })
+            total += b
+        }
+    }
+    langs.sort_by(|a: core.LangBytes, b: core.LangBytes| {
+        if a.bytes > b.bytes { return .Less }
+        if a.bytes < b.bytes { return .Greater }
+        std.text.cmp(a.language, b.language)
+    })
+    (langs, total)
+}
+
+/// Enriches a single GitHub repository with metadata, regular languages, `.blood` Git tree bytes, and releases.
+pub fn enrich_repo(cfg: GitHubConfig, full_name: str, existing: Option<core.Project>, now_epoch: i64) -> core.Project
+    needs { http.Client } fails { NetError } {
+    let (st, body, _, _) = gh_get(cfg, "/repos/$full_name")?
+    if st != 200 {
+        fail .Http { message: "GitHub /repos/$full_name returned status $st" }
+    }
+    let v = try { std.json.Value.parse(body)? } catch {
+        _ => fail .Parse { message: "Malformed JSON from /repos/$full_name" }
+    }
+    let canonical = core.json_str(v, "full_name", full_name)
+    let name = core.json_str(v, "name", "")
+    let owner = match v.get_view("owner") {
+        .Some(o) => core.json_str(o, "login", ""),
+        .None => "",
+    }
+    let license = match v.get_view("license") {
+        .Some(l) => core.json_str(l, "spdx_id", ""),
+        .None => "",
+    }
+    let stars = core.json_u64(v, "stargazers_count", 0)
+    let forks = core.json_u64(v, "forks_count", 0)
+    let default_branch = core.json_str(v, "default_branch", "main")
+
+    let prev_stars = stars
+    let prev_forks = forks
+    let stars_delta = 0i64
+    let forks_delta = 0i64
+    let first_seen = now_epoch
+    let sources: Vec<str> = []
+    let mentions: Vec<core.DiscordMention> = []
+    if existing is .Some(old) {
+        if old.last_synced_epoch > 0 {
+            prev_stars = old.stars
+            prev_forks = old.forks
+            stars_delta = stars.to_i64() - old.stars.to_i64()
+            forks_delta = forks.to_i64() - old.forks.to_i64()
+        }
+        if old.first_seen_epoch > 0 {
+            first_seen = old.first_seen_epoch
+        }
+        for s in old.sources { core.add_unique_str(mut sources, s) }
+        for m in old.discord_mentions {
+            mentions.push(core.DiscordMention {
+                message_id: m.message_id.clone(),
+                channel_id: m.channel_id.clone(),
+                author: m.author.clone(),
+                timestamp: m.timestamp.clone(),
+                excerpt: m.excerpt.clone(),
+                url: m.url.clone(),
+            })
+        }
+    }
+
+    // Regular languages (GitHub Linguist ignores .blood)
+    let langs: Vec<core.LangBytes> = []
+    let reg_bytes = 0u64
+    let lang_res = try gh_get(cfg, "/repos/$canonical/languages")
+    if lang_res is .Ok((lst, lbody, _, _)) && lst == 200 {
+        let (parsed_langs, parsed_total) = parse_languages_object(lbody)
+        langs = parsed_langs
+        reg_bytes = parsed_total
+    }
+
+    // Direct Git tree scan for .blood files, package.blood, and workspace.blood
+    let blood_files = 0u64
+    let blood_bytes = 0u64
+    let has_pkg = false
+    let has_ws = false
+    let truncated = false
+    let tree_res = try gh_get(cfg, "/repos/$canonical/git/trees/$default_branch?recursive=1")
+    if tree_res is .Ok((tst, tbody, _, _)) && tst == 200 {
+        if (try std.json.Value.parse(tbody)) is .Ok(tv) {
+            truncated = core.json_bool(tv, "truncated", false)
+            if tv.get_view("tree") is .Some(entries) && entries.is_array() {
+                for i in 0..entries.len() {
+                    if entries.at_view(i) is .Some(entry) {
+                        let kind = core.json_str(entry, "type", "")
+                        if kind != "blob" { continue }
+                        let path = core.json_str(entry, "path", "")
+                        let size = core.json_u64(entry, "size", 0)
+                        if path.ends_with(".blood") {
+                            blood_files += 1
+                            blood_bytes += size
+                        }
+                        if path == "package.blood" || path.ends_with("/package.blood") {
+                            has_pkg = true
+                        }
+                        if path == "workspace.blood" || path.ends_with("/workspace.blood") {
+                            has_ws = true
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Recent releases
+    let release_count = 0u64
+    let latest_release = ""
+    let rel_res = try gh_get(cfg, "/repos/$canonical/releases?per_page=5")
+    if rel_res is .Ok((rst, rbody, _, _)) && rst == 200 {
+        if (try std.json.Value.parse(rbody)) is .Ok(rv) && rv.is_array() {
+            release_count = rv.len()
+            if rv.at_view(0) is .Some(first) {
+                latest_release = core.json_str(first, "tag_name", "")
+            }
+        }
+    }
+
+    let p = core.Project {
+        full_name: canonical,
+        owner,
+        name,
+        html_url: core.json_str(v, "html_url", "https://github.com/$full_name"),
+        homepage: core.json_str(v, "homepage", ""),
+        description: core.json_str(v, "description", ""),
+        license,
+        default_branch,
+        topics: core.json_str_vec(v, "topics"),
+        sources,
+        stars,
+        forks,
+        watchers: core.json_u64(v, "watchers_count", 0),
+        open_issues: core.json_u64(v, "open_issues_count", 0),
+        release_count,
+        latest_release,
+        archived: core.json_bool(v, "archived", false),
+        created_at: core.json_str(v, "created_at", ""),
+        pushed_at: core.json_str(v, "pushed_at", ""),
+        first_seen_epoch: first_seen,
+        last_synced_epoch: now_epoch,
+        prev_stars,
+        prev_forks,
+        stars_delta,
+        forks_delta,
+        blood_files,
+        blood_bytes,
+        has_package_blood: has_pkg,
+        has_workspace_blood: has_ws,
+        tree_truncated: truncated,
+        regular_bytes: reg_bytes,
+        languages: langs,
+        discord_mentions: mentions,
+    }
+    let (ratio, purity) = core.compute_purity(p.blood_bytes, p.regular_bytes)
+    p.blood_ratio = ratio
+    p.purity = purity
+    let (cat, reason) = core.classify_project(p)
+    p.category = cat
+    p.category_reason = reason
+    let (sc, rank) = core.score_project(p, now_epoch)
+    p.score = sc
+    p.lore_rank = rank
+    p
+}
+
+priv fn fetch_total_count(cfg: GitHubConfig, path_and_query: str) -> Option<u64> needs { http.Client } {
+    let res = try gh_get(cfg, path_and_query)
+    let .Ok((st, body, _, _)) = res else { return .None }
+    if st != 200 { return .None }
+    let parsed = try std.json.Value.parse(body)
+    let .Ok(v) = parsed else { return .None }
+    match v.get_view("total_count") {
+        .Some(c) => c.as_u64(),
+        .None => .None,
+    }
+}
+
+/// Captures a live GitHub census comparing Blood adoption against regular baseline languages.
+pub fn fetch_blood_census(cfg: GitHubConfig, projects: Vec<core.Project>, now_epoch: i64, now_iso: str) -> core.BloodShareSnapshot
+    needs { http.Client } {
+    let partial = false
+    let note = ""
+
+    let blood_topic_repos = fetch_total_count(cfg, "/search/repositories?q=topic:blood-lang&per_page=1") ?? {
+        partial = true
+        note = "topic:blood-lang count unavailable"
+        0u64
+    }
+    let blood_manifests = 0u64
+    let blood_files = 0u64
+    if cfg.token is .Some(tok) && !tok.is_empty() {
+        match fetch_total_count(cfg, "/search/code?q=filename:package.blood&per_page=1") {
+            .Some(n) => blood_manifests = n,
+            .None => {
+                partial = true
+                if !note.is_empty() { note.push("; ") }
+                note.push("code search package.blood rate-limited")
+            }
+        }
+        match fetch_total_count(cfg, "/search/code?q=extension:blood+namespace&per_page=1") {
+            .Some(n) => blood_files = n,
+            .None => {
+                partial = true
+                if !note.is_empty() { note.push("; ") }
+                note.push("code search extension:blood rate-limited")
+            }
+        }
+    } else {
+        partial = true
+        if !note.is_empty() { note.push("; ") }
+        note.push("set GITHUB_TOKEN for code search file counts")
+    }
+
+    let queries: Vec<(str, str)> = [
+        ("Python", "Python"),
+        ("JavaScript", "JavaScript"),
+        ("TypeScript", "TypeScript"),
+        ("Java", "Java"),
+        ("Go", "Go"),
+        ("Rust", "Rust"),
+        ("C", "C"),
+        ("C++", "C%2B%2B"),
+    ]
+    let regs: Vec<core.LanguageCensusEntry> = []
+    for (display, qname) in queries {
+        match fetch_total_count(cfg, "/search/repositories?q=language:$qname&per_page=1") {
+            .Some(n) => regs.push(core.LanguageCensusEntry { language: display.clone(), repo_count: n }),
+            .None => {
+                partial = true
+                if !note.is_empty() { note.push("; ") }
+                note.push("$display count unavailable")
+            }
+        }
+    }
+
+    core.compute_share_snapshot(
+        projects,
+        blood_topic_repos,
+        blood_manifests,
+        blood_files,
+        regs,
+        now_epoch,
+        now_iso,
+        partial,
+        note,
+    )
+}

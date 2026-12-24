@@ -1,0 +1,127 @@
+// GitHub traction, velocity, recency, and Blood purity ranking for Necronomicon.
+namespace core
+
+const SECS_PER_DAY: i64 = 86_400
+
+/// Maps a numeric traction score to a Lovecraftian `LoreRank`.
+pub fn lore_rank_for(score: f64) -> LoreRank {
+    if score >= 120.0 { return .OuterGod }
+    if score >= 85.0 { return .GreatOldOne }
+    if score >= 55.0 { return .ElderThing }
+    if score >= 30.0 { return .Servitor }
+    if score >= 15.0 { return .Awakening }
+    .Whisper
+}
+
+priv fn recency_points(pushed_at: str, now_epoch: i64) -> f64 {
+    if now_epoch <= 0 || pushed_at.is_empty() { return 0.0 }
+    let parsed: Option<std.time.Timestamp> = try std.time.parse_rfc3339(pushed_at)
+    let .Some(ts) = parsed else { return 0.0 }
+    let pushed_epoch = ts.ns / 1_000_000_000
+    if pushed_epoch > now_epoch { return 20.0 }
+    let age_days = (now_epoch - pushed_epoch) / SECS_PER_DAY
+    if age_days <= 7 { return 20.0 }
+    if age_days <= 30 { return 14.0 }
+    if age_days <= 90 { return 7.0 }
+    if age_days <= 180 { return 2.0 }
+    0.0
+}
+
+/// Computes the composite traction score and `LoreRank` for `p`.
+pub fn score_project(p: Project, now_epoch: i64) -> (f64, LoreRank) {
+    let stars_pts = 18.0 * std.f64.log1p(p.stars.to_f64())
+    let forks_pts = 12.0 * std.f64.log1p(p.forks.to_f64())
+    let releases_pts = 5.0 * std.f64.log1p(p.release_count.to_f64())
+    let rec_pts = recency_points(p.pushed_at, now_epoch)
+    let pos_star_delta = if p.stars_delta > 0 { p.stars_delta.to_f64() } else { 0.0 }
+    let pos_fork_delta = if p.forks_delta > 0 { p.forks_delta.to_f64() } else { 0.0 }
+    let vel_pts = 6.0 * std.f64.log1p(pos_star_delta) + 4.0 * std.f64.log1p(pos_fork_delta)
+    let manifest_bonus = if p.has_package_blood || p.has_workspace_blood { 5.0 } else { 0.0 }
+    let blood_pts = 10.0 * p.blood_ratio + manifest_bonus
+    let discord_pts = if !p.discord_mentions.is_empty() { 4.0 } else { 0.0 }
+    let total = stars_pts + forks_pts + releases_pts + rec_pts + vel_pts + blood_pts + discord_pts
+    if p.archived {
+        total = total - 25.0
+    }
+    if total < 0.0 { total = 0.0 }
+    (total, lore_rank_for(total))
+}
+
+priv fn cmp_project_desc(a: Project, b: Project) -> Ordering {
+    if a.score > b.score { return .Less }
+    if a.score < b.score { return .Greater }
+    if a.stars > b.stars { return .Less }
+    if a.stars < b.stars { return .Greater }
+    if a.blood_bytes > b.blood_bytes { return .Less }
+    if a.blood_bytes < b.blood_bytes { return .Greater }
+    std.text.cmp(ascii_lower(a.full_name), ascii_lower(b.full_name))
+}
+
+/// Recomputes purity, category, score, and LoreRank for every project and sorts best-first.
+pub fn rank_projects(mut projects: Vec<Project>, now_epoch: i64) {
+    for p in mut projects {
+        let (ratio, purity) = compute_purity(p.blood_bytes, p.regular_bytes)
+        p.blood_ratio = ratio
+        p.purity = purity
+        let (cat, reason) = classify_project(p)
+        p.category = cat
+        p.category_reason = reason
+        let (sc, rank) = score_project(p, now_epoch)
+        p.score = sc
+        p.lore_rank = rank
+    }
+    projects.sort_by(|a: Project, b: Project| cmp_project_desc(a, b))
+}
+
+/// Returns newly unearthed or fast-rising projects up to `limit`.
+pub fn rising_projects(projects: Vec<Project>, now_epoch: i64, limit: u64) -> Vec<Project> {
+    let window = 14 * SECS_PER_DAY
+    let candidates: Vec<Project> = []
+    for p in projects {
+        let recently_seen = now_epoch > 0 && p.first_seen_epoch > 0 && (now_epoch - p.first_seen_epoch) <= window
+        let rising = p.stars_delta > 0 || p.forks_delta > 0
+        let recent_push = recency_points(p.pushed_at, now_epoch) >= 14.0
+        if recently_seen || rising || recent_push {
+            candidates.push(p.clone())
+        }
+    }
+    candidates.sort_by(|a: Project, b: Project| {
+        if a.stars_delta > b.stars_delta { return .Less }
+        if a.stars_delta < b.stars_delta { return .Greater }
+        cmp_project_desc(a, b)
+    })
+    if limit == 0 || candidates.len() <= limit { return candidates }
+    candidates.slice(0, limit)
+}
+
+/// Filters ranked projects by query, optional category, purity, and limit.
+pub fn search_projects(projects: Vec<Project>, query: str, category: Option<Category>, pure_only: bool, limit: u64) -> Vec<Project> {
+    let q = ascii_lower(std.text.trim(query))
+    let out: Vec<Project> = []
+    for p in projects {
+        if category is .Some(cat) && p.category != cat { continue }
+        if pure_only && p.purity != .PureBlood { continue }
+        if !q.is_empty() {
+            let hay = ascii_lower("${p.full_name} ${p.description} ${p.category.slug()} ${p.category_reason} ")
+            for t in p.topics {
+                hay.push(ascii_lower(t))
+                hay.push(" ")
+            }
+            if !hay.contains(q) { continue }
+        }
+        out.push(p.clone())
+        if limit > 0 && out.len() >= limit { break }
+    }
+    out
+}
+
+/// Finds a project by `owner/repo` (case-insensitive).
+pub fn find_project(projects: Vec<Project>, repo: str) -> Option<Project> {
+    let want = ascii_lower(std.text.trim(repo))
+    for p in projects {
+        if ascii_lower(p.full_name) == want {
+            return .Some(p.clone())
+        }
+    }
+    .None
+}

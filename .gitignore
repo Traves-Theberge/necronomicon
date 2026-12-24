@@ -1,0 +1,5 @@
+.blood/
+out/
+data/
+exports/
+*.tmp
