@@ -54,7 +54,7 @@ html:has(.reference) { overscroll-behavior: none; }
 /* The opening stands under the same moon as the home page, behind the same railings. */
 .group[data-tag="start"] { position: relative; padding-bottom: 45px; background: radial-gradient(circle at calc(100% - 9rem) 7rem, #d9503c, #a51f22 8rem, #7a1118 11.4rem, #5a0e1777 11.7rem, #5a0e1700 30rem) no-repeat, linear-gradient(#0d0910 40%, #35091299) no-repeat; }
 .group[data-tag="start"]::after { content: ""; position: absolute; inset: auto 0 0; height: 45px; background: #040206; mask: url(fence.svg) 0 100% / 72px 45px repeat-x; pointer-events: none; }
-.group > h2, #mcp h2 { color: color-mix(in srgb, var(--hue) 55%, var(--bone)); }
+.group > h2, #install h2, #mcp h2 { color: color-mix(in srgb, var(--hue) 55%, var(--bone)); }
 .group > h2 { padding-top: clamp(2.5rem, 5vw, 4rem); }
 .op { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 32rem); gap: 1.5rem clamp(2rem, 4vw, 4rem); padding: clamp(2rem, 4vw, 3.25rem) 0; }
 .op + .op { border-top: 1px solid color-mix(in srgb, var(--iron) 60%, #0000); }
@@ -66,7 +66,11 @@ html:has(.reference) { overscroll-behavior: none; }
 .op h3 a:hover { text-decoration: underline; text-decoration-color: var(--hue); }
 .op h4 { margin: 2.25rem 0 0; font-size: 1.1875rem; }
 .about { margin: 1rem 0 0; font-size: 1.1875rem; }
-.about code, .fields p code, .model > p code, .answer summary code { padding: 0.05em 0.3em; background: #ffffff12; }
+.steps { margin: 1.25rem 0 0; padding-left: 1.5rem; font-size: 1.1875rem; }
+.steps li + li { margin-top: 0.75rem; }
+.steps li::marker { color: var(--hue); }
+.steps p { margin: 0; }
+.about code, .steps code, .fields p code, .model > p code, .answer summary code { padding: 0.05em 0.3em; background: #ffffff12; }
 .address { margin: 0.75rem 0 0; overflow-wrap: anywhere; }
 .verb { padding: 0.12rem 0.4rem; font: 700 0.75rem/1.3 var(--mono); color: var(--hue); background: color-mix(in srgb, var(--hue) 14%, #0000); }
 .facts { display: flex; flex-wrap: wrap; list-style: none; gap: 0.3rem 1.5rem; margin: 1.25rem 0 0; padding: 0; color: var(--quiet); }

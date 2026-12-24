@@ -39,9 +39,20 @@ cd necronomicon-linux-x86_64
 ./necronomicon serve --remote   # website, API and MCP at http://127.0.0.1:8787
 ```
 
+On Windows, in PowerShell:
+
+```powershell
+curl.exe -fLO https://github.com/sxnzs/necronomicon/releases/latest/download/necronomicon-windows-x86_64.zip
+Expand-Archive necronomicon-windows-x86_64.zip .
+cd necronomicon-windows-x86_64
+.\necronomicon.exe serve --remote
+```
+
+If there is no release yet, build it yourself as shown below.
+
 The builds are not signed. On a Mac, download with `curl` as above, because macOS blocks unsigned programs that a browser downloaded. Each release lists its checksums in `SHA256SUMS.txt`.
 
-To build it yourself, install the [Blood toolchain](https://blood-lang.org/) v0.0.21:
+To build it yourself, install the [Blood toolchain](https://github.com/anomalyco/blood#get-started) v0.0.21. Linux and Windows also need Clang 16 or newer, and a Mac needs the Xcode Command Line Tools.
 
 ```sh
 git clone https://github.com/sxnzs/necronomicon.git
@@ -131,7 +142,8 @@ All of this is plain files on GitHub Pages, rewritten every six hours, so no ser
 Add the binary as a stdio MCP server. `--remote` reads the published index, so there is nothing to sync. For Claude Code:
 
 ```sh
-claude mcp add necronomicon -- "$PWD/out/necronomicon" mcp --remote
+claude mcp add necronomicon -- "$PWD/necronomicon" mcp --remote       # in the folder of a download
+claude mcp add necronomicon -- "$PWD/out/necronomicon" mcp --remote   # after building it yourself
 ```
 
 Leave out `--remote` to use your own data, after running `sync` once. To connect to a running `necronomicon serve` instead:

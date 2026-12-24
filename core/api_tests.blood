@@ -129,7 +129,9 @@ test "the reference page covers every operation and model" {
             assert page.contains("href=\"#$id\"")
         }
         for name in json_keys(spec.get("components")?.get("schemas")?) { assert page.contains("id=\"model-$name\"") }
-        assert page.contains("/mcp") == live
+        assert page.contains("https://x.test/mcp") == live
+        assert page.contains("id=\"install\"") && page.contains("mcp --remote")
+        for file in ["linux-x86_64.tar.gz", "macos-arm64.tar.gz", "windows-x86_64.zip"] { assert page.contains("releases/latest/download/necronomicon-$file") }
     }
 }
 
