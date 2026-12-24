@@ -24,13 +24,32 @@
 
 ## Install
 
-You need the [Blood toolchain](https://blood-lang.org/) v0.0.21. Tested on Linux ARM64.
+Download the newest build for your computer. It needs nothing else installed.
+
+| Computer | Download |
+|---|---|
+| Linux x86-64 (glibc 2.34 or newer, such as Ubuntu 22.04) | [`necronomicon-linux-x86_64.tar.gz`](https://github.com/sxnzs/necronomicon/releases/latest/download/necronomicon-linux-x86_64.tar.gz) |
+| Linux ARM64 | [`necronomicon-linux-arm64.tar.gz`](https://github.com/sxnzs/necronomicon/releases/latest/download/necronomicon-linux-arm64.tar.gz) |
+| Mac with Apple silicon | [`necronomicon-macos-arm64.tar.gz`](https://github.com/sxnzs/necronomicon/releases/latest/download/necronomicon-macos-arm64.tar.gz) |
+| Windows x86-64 | [`necronomicon-windows-x86_64.zip`](https://github.com/sxnzs/necronomicon/releases/latest/download/necronomicon-windows-x86_64.zip) |
+
+```sh
+curl -fL https://github.com/sxnzs/necronomicon/releases/latest/download/necronomicon-linux-x86_64.tar.gz | tar -xz
+cd necronomicon-linux-x86_64
+./necronomicon serve --remote   # website, API and MCP at http://127.0.0.1:8787
+```
+
+The builds are not signed. On a Mac, download with `curl` as above, because macOS blocks unsigned programs that a browser downloaded. Each release lists its checksums in `SHA256SUMS.txt`.
+
+To build it yourself, install the [Blood toolchain](https://blood-lang.org/) v0.0.21:
 
 ```sh
 git clone https://github.com/sxnzs/necronomicon.git
 cd necronomicon
 blood build app.main --release -o out/necronomicon
 ```
+
+The commands below use `./out/necronomicon`. With a download, use `./necronomicon`.
 
 ## Checks
 

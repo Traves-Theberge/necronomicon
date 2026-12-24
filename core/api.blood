@@ -3,6 +3,7 @@ namespace core
 
 /// Where the public website and its JSON files are published, without a trailing slash.
 pub const PUBLISHED_URL: str = "https://sxnzs.github.io/necronomicon"
+pub const DOWNLOADS_URL: str = "https://github.com/sxnzs/necronomicon/releases/latest"
 
 /// The bulk export that `--remote` reads.
 pub const PUBLISHED_INDEX_URL: str = "https://sxnzs.github.io/necronomicon/grimoire.json"

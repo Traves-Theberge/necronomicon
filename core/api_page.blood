@@ -274,7 +274,7 @@ priv fn push_mcp(mut out: str, base: str, live: bool) {
         samples.push(("Claude Code", "claude mcp add --transport http necronomicon $base/mcp"))
         samples.push(("JSON config", "{\n  \"mcpServers\": {\n    \"necronomicon\": {\n      \"type\": \"http\",\n      \"url\": \"$base/mcp\"\n    }\n  }\n}"))
     } else {
-        out.push("<p class=\"about\">Build the <a href=\"$REPO_URL#install\">command-line tool</a> and add it to your agent. With <code>--remote</code> it reads this published index, so there is nothing to sync.</p>\n")
+        out.push("<p class=\"about\"><a href=\"$REPO_URL#install\">Download Necronomicon</a> for Linux, Mac or Windows and add it to your agent. It runs on your own computer. With <code>--remote</code> it reads this published index, so there is nothing to sync.</p>\n")
         samples.push(("Claude Code", "claude mcp add necronomicon -- /path/to/necronomicon mcp --remote"))
         samples.push(("JSON config", "{\n  \"mcpServers\": {\n    \"necronomicon\": {\n      \"command\": \"/path/to/necronomicon\",\n      \"args\": [\"mcp\", \"--remote\"]\n    }\n  }\n}"))
     }

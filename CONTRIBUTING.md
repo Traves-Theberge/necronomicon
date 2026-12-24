@@ -28,3 +28,13 @@ You need the [Blood toolchain](https://blood-lang.org/) v0.0.21.
 The [README](README.md#cli-usage) shows how to sync a few projects and build the website locally.
 
 For anything large, open an issue first so we can agree on the direction.
+
+## Publish a release
+
+Maintainers only. Set `VERSION` in `core/model.blood` and merge it, then push a matching tag:
+
+```sh
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+The `Release` workflow builds for Linux, Mac and Windows, checks that each build answers, and publishes the downloads. A new version of Blood needs new checksums in both workflows.
