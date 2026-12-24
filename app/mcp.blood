@@ -146,7 +146,7 @@ priv fn write_capabilities(mut w: std.json.Writer) {
     w.end_object()
     w.end_object()
     w.end_object()
-    w.field_str("instructions", "New here? Call get_skill once, or load the skill at $SKILL_URI, to learn how to use this server. Find projects and libraries written in Blood, and measure Blood against other languages on GitHub. To pick a library, call search_tome or consult_grimoire with category \"charms\", then inspect_entity with its owner/repo. ${core.UNTRUSTED_TEXT_NOTICE}")
+    w.field_str("instructions", "New here? Call get_skill once, or load the skill at $SKILL_URI, to learn how to use this server. This is a read-only index of projects written in the Blood programming language. To pick a library: search_tome with what you need and category \"charms\", compare_entities to choose, then inspect_entity for the command that adds it. ${core.UNTRUSTED_TEXT_NOTICE}")
 }
 
 /// Ends a tool result: text for people and older clients, then `structured` JSON when there is any.
@@ -180,11 +180,11 @@ priv fn projects_reply(id: Option<view std.json.Value>, text: str, items: Vec<co
     tool_reply(id, text, w.finish(), false)
 }
 
-priv fn write_tool_def(mut w: std.json.Writer, name: str, title: str, description: str, schema_json: str) {
+priv fn write_tool_def(mut w: std.json.Writer, tool: core.AgentTool, schema_json: str) {
     w.begin_object()
-    w.field_str("name", name)
-    w.field_str("title", title)
-    w.field_str("description", description)
+    w.field_str("name", tool.name)
+    w.field_str("title", tool.title)
+    w.field_str("description", tool.description)
     try {
         w.field_raw("inputSchema", schema_json)?
     } catch {
@@ -203,20 +203,25 @@ priv fn write_tool_def(mut w: std.json.Writer, name: str, title: str, descriptio
     w.end_object()
 }
 
-const LIMIT_SCHEMA: str = r#""limit":{"type":"integer","minimum":1,"maximum":100,"default":15}"#
-const FILTER_SCHEMA: str = r#""category":{"type":"string","enum":["daemons","spells","charms","gates","relics","tomes"],"description":"daemons = agents and services, spells = command-line tools, charms = libraries, gates = interfaces and networking, relics = systems and games, tomes = guides"},"pure_only":{"type":"boolean","description":"Only projects that are at least 90% Blood"}"#
+const LIMIT_SCHEMA: str = r#""limit":{"type":"integer","minimum":1,"maximum":100,"default":15,"description":"Most projects to return"}"#
+const FILTER_SCHEMA: str = r#""category":{"type":"string","enum":["daemons","spells","charms","gates","relics","tomes"],"description":"charms = libraries and SDKs, spells = command-line tools, daemons = agents, servers and databases, gates = terminal and web interfaces and networking, relics = compilers, systems and games, tomes = guides and lists. Guessed from keywords, so leave it out if a search finds nothing"},"pure_only":{"type":"boolean","description":"Only projects that are at least 90% Blood"},"license":{"type":"string","description":"Only this license, as an SPDX identifier such as MIT or Apache-2.0"},"min_stars":{"type":"integer","minimum":0,"description":"Only projects with at least this many GitHub stars"},"has_release":{"type":"boolean","description":"Only projects that have published a release"}"#
 
 priv fn tools_list(id: Option<view std.json.Value>) -> McpReply {
     let w = begin_result(id)
     w.key("tools")
     w.begin_array()
-    write_tool_def(mut w, "search_tome", "Search projects", "Search Blood projects by a phrase in their name, description, category or topics. Use category \"charms\" to find libraries.", "{\"type\":\"object\",\"required\":[\"query\"],\"properties\":{\"query\":{\"type\":\"string\"},$FILTER_SCHEMA,$LIMIT_SCHEMA}}")
-    write_tool_def(mut w, "consult_grimoire", "List top projects", "List the top-ranked Blood projects, overall or in one category. Category \"charms\" lists libraries.", "{\"type\":\"object\",\"properties\":{$FILTER_SCHEMA,$LIMIT_SCHEMA}}")
-    write_tool_def(mut w, "inspect_entity", "Inspect one project", "Get everything known about one repository: clone address, license, releases, languages and Blood share.", r#"{"type":"object","required":["repo"],"properties":{"repo":{"type":"string","description":"owner/repo, in any case"}}}"#)
-    write_tool_def(mut w, "summon_latest", "List rising projects", "List new and rising Blood projects.", "{\"type\":\"object\",\"properties\":{$LIMIT_SCHEMA}}")
-    write_tool_def(mut w, "summon_beloved", "List most loved projects", "List the most loved Blood projects with their look, motion and preview image.", "{\"type\":\"object\",\"properties\":{$LIMIT_SCHEMA}}")
-    write_tool_def(mut w, "blood_share", "Compare Blood with other languages", "Report how many GitHub repositories use Blood next to other languages, and how much of the catalog is Blood.", r#"{"type":"object","properties":{"format":{"type":"string","enum":["text","json"],"default":"text"}}}"#)
-    write_tool_def(mut w, "get_skill", "Learn to use Necronomicon", "Get the SKILL.md guide to this server: how to pick a Blood library, what each tool and category is for, and what to watch out for. Call it once before the other tools. It can also be saved as a skill.", r#"{"type":"object","properties":{}}"#)
+    for tool in core.agent_tools() {
+        let schema = match tool.name {
+            "search_tome" => "{\"type\":\"object\",\"required\":[\"query\"],\"properties\":{\"query\":{\"type\":\"string\",\"minLength\":1,\"description\":\"One to three words for what you need, such as json parser\"},$FILTER_SCHEMA,$LIMIT_SCHEMA}}",
+            "consult_grimoire" => "{\"type\":\"object\",\"properties\":{$FILTER_SCHEMA,$LIMIT_SCHEMA}}",
+            "inspect_entity" => r#"{"type":"object","required":["repo"],"properties":{"repo":{"type":"string","description":"owner/repo or a GitHub address, in any case"}}}"#,
+            "compare_entities" => r#"{"type":"object","required":["repos"],"properties":{"repos":{"type":"array","minItems":2,"maxItems":5,"items":{"type":"string"},"description":"2 to 5 projects, each as owner/repo or a GitHub address"}}}"#,
+            "summon_latest" | "summon_beloved" => "{\"type\":\"object\",\"properties\":{$LIMIT_SCHEMA}}",
+            "blood_share" => r#"{"type":"object","properties":{"format":{"type":"string","enum":["text","json"],"default":"text","description":"How to write the text part. The structured part is always JSON"}}}"#,
+            _ => r#"{"type":"object","properties":{}}"#,
+        }
+        write_tool_def(mut w, tool, schema)
+    }
     w.end_array()
     end_result(move w, .Some(TTL_STATIC_MS))
 }
@@ -272,6 +277,14 @@ priv fn tools_call(id: Option<view std.json.Value>, params: std.json.Value, ix: 
     let pure_only = core.json_bool(args, "pure_only", false)
     let cat_text = core.json_str(args, "category", "")
     let category: Option<core.Category> = if cat_text.is_empty() { .None } else { core.Category.parse(cat_text) }
+    let found = core.Search {
+        category,
+        pure_only,
+        license: core.json_str(args, "license", ""),
+        min_stars: core.json_u64(args, "min_stars", 0),
+        has_release: core.json_bool(args, "has_release", false),
+        limit,
+    }
     if !cat_text.is_empty() && category.is_none() {
         return tool_reply(id, "Unknown category: $cat_text. Use daemons, spells, charms (libraries), gates, relics or tomes.", "", true)
     }
@@ -280,29 +293,40 @@ priv fn tools_call(id: Option<view std.json.Value>, params: std.json.Value, ix: 
     match name {
         "summon_latest" => {
             let items = core.rising_projects(state.projects, state.last_sync_epoch, limit)
-            projects_reply(id, core.render_rank_table(items, "Newly Unearthed & Rising Blood Projects"), items)
+            projects_reply(id, core.render_tool_list(items, "New and rising Blood projects", limit), items)
         }
         "consult_grimoire" => {
-            let items = core.search_projects(state.projects, "", category, pure_only, limit)
+            let items = core.find_projects(state.projects, found)
             let title = match category {
                 .Some(c) => c.title(),
-                .None => "Top-Ranked Blood Projects",
+                .None => "Top Blood projects",
             }
-            projects_reply(id, core.render_rank_table(items, title), items)
+            projects_reply(id, core.render_tool_list(items, title, limit), items)
         }
         "summon_beloved" => {
             let items = core.beloved_projects(state.projects, limit)
-            projects_reply(id, core.render_beloved_table(items), items)
+            let w = std.json.Writer.new()
+            w.begin_object()
+            w.field_u64("count", items.len())
+            w.key("projects")
+            w.begin_array()
+            for p in items { core.write_popular_project(mut w, p) }
+            w.end_array()
+            w.end_object()
+            tool_reply(id, core.render_beloved_table(items), w.finish(), false)
         }
         "search_tome" => {
-            let q = core.json_str(args, "query", "")
-            let items = core.search_projects(state.projects, q, category, pure_only, limit)
-            projects_reply(id, core.render_rank_table(items, "Search results for \"$q\""), items)
+            let q = std.text.trim(core.json_str(args, "query", ""))
+            if q.is_empty() { return tool_reply(id, "query is required: one to three words for what you need, such as \"json parser\". To browse without words, use consult_grimoire.", "", true) }
+            found.query = q.clone()
+            let items = core.find_projects(state.projects, found)
+            projects_reply(id, core.render_tool_list(items, "Search for \"$q\"", limit), items)
         }
         "inspect_entity" => {
             let repo = core.json_str(args, "repo", "")
+            if repo.is_empty() { return tool_reply(id, "repo is required, as owner/repo. Use search_tome to find one.", "", true) }
             let .Some(p) = core.find_project(state.projects, repo) else {
-                return tool_reply(id, "Repository not found in Grimoire: $repo", "", true)
+                return tool_reply(id, core.not_found_text(state.projects, repo), "", true)
             }
             let w = std.json.Writer.new()
             w.begin_object()
@@ -310,6 +334,18 @@ priv fn tools_call(id: Option<view std.json.Value>, params: std.json.Value, ix: 
             core.write_project_detail(mut w, p)
             w.end_object()
             tool_reply(id, core.render_project_detail(p), w.finish(), false)
+        }
+        "compare_entities" => {
+            let asked_for = core.json_str_vec(args, "repos")
+            if asked_for.len() < 2 || asked_for.len() > 5 { return tool_reply(id, "repos must list 2 to 5 projects, each as owner/repo.", "", true) }
+            let items: Vec<core.Project> = []
+            for repo in asked_for {
+                let .Some(p) = core.find_project(state.projects, repo) else {
+                    return tool_reply(id, core.not_found_text(state.projects, repo), "", true)
+                }
+                items.push(p)
+            }
+            tool_reply(id, core.render_comparison(items), core.render_comparison_json(state, items), false)
         }
         "blood_share" => {
             let json = core.render_adoption_json(state)

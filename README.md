@@ -102,7 +102,7 @@ curl https://sxnzs.github.io/necronomicon/api/v1/libraries.json
 curl https://sxnzs.github.io/necronomicon/api/v1/projects/orhun/batatui.json
 ```
 
-`necronomicon serve` answers the same addresses, and adds `/api/v1/search` and MCP over HTTP at `/mcp`. It reads local data, or the published index with `--remote`, and never shows Discord authors or message text.
+`necronomicon serve` answers the same addresses, and adds `/api/v1/search`, `/api/v1/compare` and MCP over HTTP at `/mcp`. It reads local data, or the published index with `--remote`, and never shows Discord authors or message text.
 
 To host it, put it behind a proxy that handles HTTPS and rate limits. It has neither.
 
@@ -128,13 +128,16 @@ Other clients (Pi, OpenCode, Antigravity) take the same command and arguments. T
 
 Exposed tools:
 
-- `get_skill`
-- `summon_latest`
-- `summon_beloved`
-- `consult_grimoire`
-- `search_tome`
-- `inspect_entity`
-- `blood_share`
+- `search_tome`: find projects by what they do, such as `json parser`
+- `consult_grimoire`: list the top projects, overall or in one category
+- `inspect_entity`: get one project's full record, with its clone address and `blood pkg add` command
+- `compare_entities`: put 2 to 5 projects side by side
+- `summon_latest`: list new and rising projects
+- `summon_beloved`: list the most popular projects and how they look
+- `blood_share`: compare Blood with other languages on GitHub
+- `get_skill`: get the guide to all of these
+
+Searching matches every word, in any order and ending. `search_tome` and `consult_grimoire` filter by category, license, stars, releases and share of Blood.
 
 `get_skill` teaches an agent how to use the rest: it returns the same `SKILL.md` that the website publishes. Clients that support the MCP [skills extension](https://modelcontextprotocol.io/extensions/skills/overview) find it through `skills/list`, at `skill://necronomicon/SKILL.md`.
 

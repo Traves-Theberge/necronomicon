@@ -48,6 +48,7 @@ priv fn write_summary_fields(mut w: std.json.Writer, p: Project) {
     w.field_str("url", p.html_url)
     field_opt_str(mut w, "homepage", p.homepage)
     w.field_str("category", p.category.slug())
+    w.field_str("category_title", p.category.title())
     field_opt_str(mut w, "license", if p.license == "NOASSERTION" { "" } else { p.license.clone() })
     w.key("topics")
     w.begin_array()
@@ -56,7 +57,7 @@ priv fn write_summary_fields(mut w: std.json.Writer, p: Project) {
     w.field_u64("stars", p.stars)
     field_opt_str(mut w, "latest_release", p.latest_release)
     if p.purity == .Unmeasured { w.field_null("blood_ratio") } else { w.field_f64("blood_ratio", p.blood_ratio) }
-    w.field_str("purity", p.purity.slug())
+    w.field_str("blood_level", p.purity.slug())
     w.field_bool("archived", p.archived)
     field_opt_str(mut w, "pushed_at", p.pushed_at)
 }
@@ -68,11 +69,36 @@ pub fn write_project_summary(mut w: std.json.Writer, p: Project) {
     w.end_object()
 }
 
+priv fn write_strings(mut w: std.json.Writer, name: str, values: Vec<str>) {
+    w.key(name)
+    w.begin_array()
+    for v in values { w.str(v) }
+    w.end_array()
+}
+
+/// What `summon_beloved` is about: how popular a project is, and how it looks.
+priv fn write_popularity_fields(mut w: std.json.Writer, p: Project) {
+    w.field_u64("popularity", p.love())
+    w.field_u64("discord_reactions", p.reactions())
+    write_strings(mut w, "look", p.visuals.look)
+    write_strings(mut w, "motion", p.visuals.motion)
+    field_opt_str(mut w, "preview_url", p.visuals.preview_url)
+}
+
+/// Writes the short form with how popular the project is and how it looks.
+pub fn write_popular_project(mut w: std.json.Writer, p: Project) {
+    w.begin_object()
+    write_summary_fields(mut w, p)
+    write_popularity_fields(mut w, p)
+    w.end_object()
+}
+
 /// Writes every public fact about one project. Discord appears only as a reaction count.
 pub fn write_project_detail(mut w: std.json.Writer, p: Project) {
     w.begin_object()
     write_summary_fields(mut w, p)
     w.field_str("clone_url", "https://github.com/${p.full_name}.git")
+    field_opt_str(mut w, "add_command", add_command(p))
     w.field_str("default_branch", p.default_branch)
     w.field_str("category_reason", p.category_reason)
     w.field_u64("forks", p.forks)
@@ -82,8 +108,8 @@ pub fn write_project_detail(mut w: std.json.Writer, p: Project) {
     w.field_i64("forks_delta", p.forks_delta)
     w.field_u64("blood_files", p.blood_files)
     w.field_u64("blood_bytes", p.blood_bytes)
-    w.field_u64("regular_bytes", p.regular_bytes)
-    w.key("languages")
+    w.field_u64("other_bytes", p.regular_bytes)
+    w.key("other_languages")
     w.begin_array()
     for lb in p.languages {
         w.begin_object()
@@ -98,10 +124,8 @@ pub fn write_project_detail(mut w: std.json.Writer, p: Project) {
     field_opt_str(mut w, "created_at", p.created_at)
     w.field_i64("last_synced_epoch", p.last_synced_epoch)
     w.field_f64("score", p.score)
-    w.field_str("lore_rank", p.lore_rank.slug())
-    w.field_u64("discord_reactions", p.reactions())
-    w.field_u64("love", p.love())
-    field_opt_str(mut w, "preview_url", p.visuals.preview_url)
+    w.field_str("rank_tier", p.lore_rank.slug())
+    write_popularity_fields(mut w, p)
     w.end_object()
 }
 
@@ -125,6 +149,58 @@ pub fn render_project_list(state: GrimoireState, items: Vec<Project>, base_url: 
     w.finish()
 }
 
+/// Renders the full records of the projects being compared.
+pub fn render_comparison_json(state: GrimoireState, items: Vec<Project>) -> str {
+    let w = std.json.Writer.new()
+    begin_document(mut w, state)
+    w.field_u64("count", items.len())
+    w.key("projects")
+    w.begin_array()
+    for p in items { write_project_detail(mut w, p) }
+    w.end_array()
+    w.end_object()
+    w.finish()
+}
+
+/// Code search gives 0 only when GitHub refused it, so 0 is written as null.
+priv fn field_measured(mut w: std.json.Writer, name: str, n: u64) {
+    if n == 0 { w.field_null(name) } else { w.field_u64(name, n) }
+}
+
+priv fn write_adoption(mut w: std.json.Writer, s: BloodShareSnapshot) {
+    w.begin_object()
+    w.field_str("captured_at", s.captured_at)
+    w.field_u64("blood_repos", s.blood_topic_repos)
+    field_measured(mut w, "blood_package_files", s.blood_package_manifests)
+    field_measured(mut w, "blood_source_files", s.blood_source_files)
+    w.key("other_languages")
+    w.begin_array()
+    for e in s.regular_languages {
+        w.begin_object()
+        w.field_str("language", e.language)
+        w.field_u64("repos", e.repo_count)
+        w.end_object()
+    }
+    w.end_array()
+    w.field_u64("other_repos_total", s.total_regular_repos)
+    w.field_f64("blood_repos_per_million", s.blood_repo_share_ppm)
+    w.field_f64("blood_percent_of_rust", s.blood_vs_rust_pct)
+    w.field_u64("catalog_projects", s.catalog_projects)
+    w.field_u64("catalog_blood_bytes", s.catalog_blood_bytes)
+    w.field_u64("catalog_other_bytes", s.catalog_regular_bytes)
+    w.field_f64("catalog_blood_percent", s.catalog_blood_pct)
+    w.key("catalog_blood_levels")
+    w.begin_object()
+    w.field_u64("pure_blood", s.pure_blood_count)
+    w.field_u64("blood_first", s.blood_first_count)
+    w.field_u64("hybrid", s.hybrid_count)
+    w.field_u64("blood_touched", s.blood_touched_count)
+    w.end_object()
+    w.field_bool("partial", s.census_partial)
+    field_opt_str(mut w, "partial_reason", s.census_note)
+    w.end_object()
+}
+
 /// Renders the GitHub census and the catalog's Blood share, without the projects.
 pub fn render_adoption_json(state: GrimoireState) -> str {
     let w = std.json.Writer.new()
@@ -132,7 +208,7 @@ pub fn render_adoption_json(state: GrimoireState) -> str {
     match state.latest_share {
         .Some(s) => {
             w.key("adoption")
-            write_share_json(mut w, s)
+            write_adoption(mut w, s)
         }
         .None => w.field_null("adoption"),
     }

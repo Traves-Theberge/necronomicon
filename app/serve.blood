@@ -40,31 +40,57 @@ priv fn problem(status: u16, title: str, detail: str) -> Reply {
 
 priv fn search_reply(cfg: ServeConfig, query: str) -> Reply {
     let .Ok(pairs) = (try http.parse_query_pairs(query)) else { return problem(400, "Bad Request", "The query string is malformed.") }
-    let q = ""
-    let category: Option<core.Category> = .None
-    let pure_only = false
-    let limit = 25u64
+    let s = core.Search { limit: 25 }
     for (key, value) in pairs {
         match key {
-            "q" => q = std.text.trim(value),
+            "q" => s.query = std.text.trim(value),
             "category" => {
-                category = core.Category.parse(value)
-                if category is .None { return problem(400, "Bad Request", "category must be daemons, spells, charms, gates, relics or tomes.") }
+                s.category = core.Category.parse(value)
+                if s.category is .None { return problem(400, "Bad Request", "category must be daemons, spells, charms, gates, relics or tomes.") }
             }
             "pure_only" => {
                 if value != "true" && value != "false" { return problem(400, "Bad Request", "pure_only must be true or false.") }
-                pure_only = value == "true"
+                s.pure_only = value == "true"
+            }
+            "has_release" => {
+                if value != "true" && value != "false" { return problem(400, "Bad Request", "has_release must be true or false.") }
+                s.has_release = value == "true"
+            }
+            "license" => s.license = std.text.trim(value),
+            "min_stars" => {
+                let parsed: Option<u64> = try std.text.parse_u64(value)
+                let .Some(n) = parsed else { return problem(400, "Bad Request", "min_stars must be a whole number.") }
+                s.min_stars = n
             }
             "limit" => {
-                limit = (try std.text.parse_u64(value)).ok() ?? 0
-                if limit == 0 || limit > 100 { return problem(400, "Bad Request", "limit must be from 1 to 100.") }
+                s.limit = (try std.text.parse_u64(value)).ok() ?? 0
+                if s.limit == 0 || s.limit > 100 { return problem(400, "Bad Request", "limit must be from 1 to 100.") }
             }
             _ => {}
         }
     }
-    if q.is_empty() || q.len() > 200 { return problem(400, "Bad Request", "q must have from 1 to 200 characters.") }
-    let items = core.search_projects(cfg.index.state.projects, q, category, pure_only, limit)
+    if s.query.is_empty() || s.query.len() > 200 { return problem(400, "Bad Request", "q must have from 1 to 200 characters.") }
+    let items = core.find_projects(cfg.index.state.projects, s)
     text_reply(200, JSON, core.render_project_list(cfg.index.state, items, cfg.base_url))
+}
+
+priv fn compare_reply(cfg: ServeConfig, query: str) -> Reply {
+    let .Ok(pairs) = (try http.parse_query_pairs(query)) else { return problem(400, "Bad Request", "The query string is malformed.") }
+    let items: Vec<core.Project> = []
+    let asked = 0u64
+    for (key, value) in pairs {
+        if key != "ids" { continue }
+        for id in std.text.split(value, ",") {
+            asked += 1
+            if asked > 5 { break }
+            let .Some(p) = core.find_project(cfg.index.state.projects, id) else {
+                return problem(404, "Not Found", core.not_found_text(cfg.index.state.projects, id))
+            }
+            items.push(p)
+        }
+    }
+    if asked < 2 || asked > 5 { return problem(400, "Bad Request", "ids must list 2 to 5 projects as owner/repo, separated by commas.") }
+    text_reply(200, JSON, core.render_comparison_json(cfg.index.state, items))
 }
 
 /// Content type for the kinds of file the website uses. Anything else is not served.
@@ -101,9 +127,13 @@ pub fn answer_get(cfg: ServeConfig, path: str, query: str) -> Reply needs { std.
         "GRIMOIRE.md" => return text_reply(200, "text/markdown; charset=utf-8", core.render_grimoire_md(state)),
         "SKILL.md" => return text_reply(200, "text/markdown; charset=utf-8", core.render_agent_skill_md()),
         "api/v1/search" => return search_reply(cfg, query),
+        "api/v1/compare" => return compare_reply(cfg, query),
         _ => {}
     }
     if core.render_api_path(state, rel, cfg.base_url, true) is .Some(body) { return text_reply(200, JSON, body) }
+    if rel.starts_with("api/v1/projects/") && rel.ends_with(".json") {
+        return problem(404, "Not Found", core.not_found_text(state.projects, rel["api/v1/projects/".len()..rel.len() - 5]))
+    }
     problem(404, "Not Found", "Nothing is here. See ${cfg.base_url}/openapi.json for every address.")
 }
 

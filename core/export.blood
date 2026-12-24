@@ -124,7 +124,7 @@ pub fn render_grimoire_md(state: GrimoireState) -> str {
     out.push("## Using With Agents\n\n")
     out.push("- Refresh index: `necronomicon sync`\n")
     out.push("- Blood vs regular languages: `necronomicon share`\n")
-    out.push("- Query live over MCP: `necronomicon mcp` (tools: `summon_latest`, `summon_beloved`, `consult_grimoire`, `search_tome`, `inspect_entity`, `blood_share`, `get_skill`)\n")
+    out.push("- Query live over MCP: `necronomicon mcp` (tools: `summon_latest`, `summon_beloved`, `consult_grimoire`, `search_tome`, `inspect_entity`, `compare_entities`, `blood_share`, `get_skill`)\n")
     out
 }
 
@@ -140,20 +140,19 @@ pub fn render_agent_skill_md() -> str {
     out.push("Necronomicon is a read-only index of projects written in Blood, ranked by traction. Use it before writing something in Blood that may already exist.\n\n")
     out.push("$UNTRUSTED_TEXT_NOTICE\n\n")
     out.push("## Pick a library\n\n")
-    out.push("1. Call `search_tome` with one short word and the category for libraries: `{\"query\": \"json\", \"category\": \"charms\"}`. The query is matched as one exact phrase, so `json` finds more than `json parser library`.\n")
-    out.push("2. If nothing fits, try another word, then drop `category`. Categories are guessed from keywords, so a library can sit in another one.\n")
-    out.push("3. Compare the results by `description`, `stars`, `pushed_at`, `license` and `blood_ratio`. Skip those with `archived` set.\n")
-    out.push("4. Call `inspect_entity` with the best one: `{\"repo\": \"owner/repo\"}`. It gives the `clone_url`, releases, open issues and languages.\n")
+    out.push("1. Call `search_tome` with one to three words for what you need: `{\"query\": \"json parser\", \"category\": \"charms\"}`. `charms` is the category for libraries. Every word must match, in any order.\n")
+    out.push("2. If nothing fits, use fewer or different words, then drop `category`. Categories are guessed from keywords, so a library can sit in another one.\n")
+    out.push("3. Call `compare_entities` with the best 2 to 5: `{\"repos\": [\"owner/one\", \"owner/two\"]}`. Prefer a recent `pushed_at`, a release and a license you can use. Skip those with `archived` set.\n")
+    out.push("4. Add your choice with its `add_command`. Blood lists any permission the package needs before it changes a file; show that to your user rather than approving it yourself. The command needs a `package.blood` at the root of the repository. If it fails, use the `clone_url`.\n")
     out.push("5. Read the repository itself before relying on it. The index does not check that a project works or is safe.\n\n")
     out.push("## Tools\n\n")
-    out.push("- `search_tome`: projects whose name, description, category or topics hold `query`.\n")
-    out.push("- `consult_grimoire`: the top-ranked projects, overall or in one `category`.\n")
-    out.push("- `inspect_entity`: everything known about one `repo`.\n")
-    out.push("- `summon_latest`: new and rising projects.\n")
-    out.push("- `summon_beloved`: the most loved projects, with how they look and move.\n")
-    out.push("- `blood_share`: Blood next to other languages on GitHub. Only repositories tagged as Blood are counted, so it runs low.\n")
-    out.push("- `get_skill`: this guide.\n\n")
-    out.push("Tools that list projects take `limit`, 15 by default and 100 at most. `search_tome` and `consult_grimoire` also take `pure_only`, which keeps projects that are at least 90% Blood.\n\n")
+    for t in agent_tools() { out.push("- `${t.name}`: ${t.brief}\n") }
+    out.push("\nTools that list projects take `limit`, 15 by default and 100 at most. `search_tome` and `consult_grimoire` also filter by `category`, `license` (such as `MIT`), `min_stars`, `has_release` and `pure_only` (at least 90% Blood).\n\n")
+    out.push("## Words in the answers\n\n")
+    out.push("- `blood_ratio`: share of the code written in Blood, from 0 to 1. `blood_level` is its band: `pure_blood`, `blood_first`, `hybrid`, `blood_touched` or `unmeasured`.\n")
+    out.push("- `popularity`: GitHub stars plus Discord reactions.\n")
+    out.push("- `score`: the ranking score. `rank_tier` is its band, from `outer_god` (highest) through `great_old_one`, `elder_thing`, `servitor` and `awakening` to `whisper`.\n")
+    out.push("- null means unknown or not measured, never zero.\n\n")
     out.push("## Categories\n\n")
     for c in Category.all() { out.push("- `${c.slug()}`: ${c.title()}\n") }
     out.push("\n## Without MCP\n\n")
@@ -287,6 +286,11 @@ pub fn render_share_report(state: GrimoireState) -> str {
 pub fn render_project_detail(p: Project) -> str {
     let out = "${p.full_name}  [${p.lore_rank.label()} | score ${format_fixed(p.score, 1)}]\n"
     out.push("URL:       ${p.html_url}\n")
+    out.push("Clone:     https://github.com/${p.full_name}.git\n")
+    let add = add_command(p)
+    if !add.is_empty() { out.push("Add:       $add\n") }
+    out.push("License:   ${license_text(p)}\n")
+    if p.archived { out.push("Archived:  yes, read-only\n") }
     out.push("Chapter:   ${p.category.title()} (${p.category.slug()}) — ${p.category_reason}\n")
     if !p.description.is_empty() {
         out.push("Summary:   ${p.description}\n")
@@ -296,9 +300,9 @@ pub fn render_project_detail(p: Project) -> str {
         out.push(" (${p.latest_release})")
     }
     out.push("\n")
-    out.push("Purity:    ${p.purity.label()} (${format_fixed(p.blood_ratio * 100.0, 2)}% Blood)\n")
+    out.push("Level:     ${p.purity.label()} (${format_fixed(p.blood_ratio * 100.0, 2)}% Blood)\n")
     out.push("Blood:     ${p.blood_files} .blood files, ${format_bytes(p.blood_bytes)}  package.blood=${p.has_package_blood}  workspace.blood=${p.has_workspace_blood}\n")
-    out.push("Regular:   ${format_bytes(p.regular_bytes)}")
+    out.push("Other:     ${format_bytes(p.regular_bytes)}")
     if !p.languages.is_empty() {
         out.push(" (")
         for i in 0..p.languages.len() {

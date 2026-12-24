@@ -1,0 +1,74 @@
+namespace core
+
+priv fn shelf() -> Vec<Project> {
+    let rows: [(str, str, str); 6] = [
+        ("ann", "quickjson", "A fast JSON parser and writer"),
+        ("bob", "webby", "HTTP client with JSON support"),
+        ("cat", "batatui", "Terminal user interfaces"),
+        ("dan", "painted", "Paint pictures of maids"),
+        ("eve", "tables", "Reads parsed JSON lines"),
+        ("fay", "awesome-blood", "Every library, listed"),
+    ]
+    let out: Vec<Project> = []
+    for (owner, name, about) in rows {
+        let p = Project.candidate(owner, name, "manual", 1)
+        p.description = about.clone()
+        out.push(p)
+    }
+    out
+}
+
+priv fn names(query: str) -> str {
+    let out = ""
+    for p in find_projects(shelf(), Search { query: query.clone() }) { out.push("${p.name} ") }
+    out
+}
+
+test "search matches every word in any order and ending" {
+    assert names("json parser").starts_with("quickjson ")
+    assert names("parsing json") == names("json parser")
+    assert !names("json parser").contains("webby")
+    assert names("a client for http") == "webby "
+    assert names("libraries").contains("awesome-blood")
+    assert names("json nothing").is_empty()
+    assert names("?!").is_empty()
+}
+
+test "short words match whole words or endings only" {
+    assert names("ui") == "batatui "
+    assert names("ai").is_empty()
+}
+
+test "an exact name comes first, and no query keeps the ranking" {
+    assert names("tables").starts_with("tables ")
+    assert names("cat/batatui").starts_with("batatui ")
+    assert names("").starts_with("quickjson webby batatui ")
+}
+
+test "archived projects come last" {
+    let all = shelf()
+    all[0].archived = true
+    let found = find_projects(all, Search { query: "json" })
+    assert found.len() == 3
+    assert found[2].name == "quickjson"
+}
+
+test "a wrong name suggests close ones" {
+    assert similar_projects(shelf(), "someone/BATATUI") == ["cat/batatui"]
+    assert not_found_text(shelf(), "zzz/zzz").contains("owner/repo")
+    assert find_project(shelf(), "https://github.com/Cat/batatui/").is_some()
+    assert repo_id("github:cat/batatui.git") == "cat/batatui"
+}
+
+test "the add command never carries unsafe text" {
+    let p = Project.candidate("ann", "quickjson", "manual", 1)
+    assert add_command(p).is_empty()
+    p.has_package_blood = true
+    assert add_command(p) == "blood pkg add https://github.com/ann/quickjson.git --branch=main"
+    p.latest_release = "v1.0.0"
+    assert add_command(p).ends_with(" --tag=v1.0.0")
+    for bad in ["v1; rm -rf ~", "$$(id)", "-x", "a b", "`id`", "v1\nid"] {
+        p.latest_release = bad.clone()
+        assert add_command(p).is_empty()
+    }
+}

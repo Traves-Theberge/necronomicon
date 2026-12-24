@@ -6,6 +6,7 @@ priv fn sample_index() -> Index {
     p.description = "Parser library"
     p.last_synced_epoch = 1_700_000_000
     p.blood_bytes = 900
+    p.license = "MIT"
     p.discord_mentions.push(core.DiscordMention { message_id: "1", channel_id: "2", author: "secret-author", timestamp: "", excerpt: "secret-words", url: "" })
     state.projects.push(p)
     core.rank_projects(mut state.projects, 1_700_000_000)
@@ -50,8 +51,14 @@ test "search filters and refuses bad parameters" {
         let hit = answer_get(cfg, "/api/v1/search", "q=parser&category=charms&limit=5")
         assert hit.status == 200
         assert body_of(hit).contains("\"count\":1")
+        for hit in ["q=library+parsing", "q=codec&license=mit&min_stars=0", "q=parse&has_release=false"] {
+            assert body_of(answer_get(cfg, "/api/v1/search", hit)).contains("\"count\":1")
+        }
+        for miss in ["q=parser&min_stars=99", "q=parser&license=GPL-3.0", "q=parser&has_release=true"] {
+            assert body_of(answer_get(cfg, "/api/v1/search", miss)).contains("\"count\":0")
+        }
         assert body_of(answer_get(cfg, "/api/v1/search", "q=nothing+here")).contains("\"count\":0")
-        for bad in ["", "q=", "q=a&limit=0", "q=a&limit=101", "q=a&category=nope", "q=a&pure_only=maybe"] {
+        for bad in ["", "q=", "q=a&limit=0", "q=a&limit=101", "q=a&category=nope", "q=a&pure_only=maybe", "q=a&has_release=1", "q=a&min_stars=-1"] {
             assert answer_get(cfg, "/api/v1/search", bad).status == 400
         }
     }
@@ -134,11 +141,52 @@ test "the skill names every tool the server lists" {
     let r = answer_mcp_post(cfg, .None, modern("tools/list", .None), "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{$META}}")
     let tools = std.json.Value.parse(body_of(r))?.get("result")?.get("tools")?
     let (skill, page) = (core.render_agent_skill_md(), core.render_api_page(cfg.index.state, cfg.base_url, true))
-    assert tools.len() == 7
+    assert tools.len() == 8
     for i in 0..tools.len() {
         let name = core.json_str(tools.at(i)?, "name", "")
         assert skill.contains("- `$name`: ")
         assert page.contains("<code>$name</code>")
+    }
+}
+
+/// Calls one tool, and gives whether it failed and its text.
+priv fn use_tool(cfg: ServeConfig, name: str, args: str) -> (bool, str) fails { std.json.Bad, std.NotFound } {
+    let r = ask(cfg, "tools/call", .Some(name.clone()), "\"name\":\"$name\",\"arguments\":$args,")?.get("result")?
+    (json_failed(r), core.json_str(r.get("content")?.at(0)?, "text", ""))
+}
+
+priv fn json_failed(r: std.json.Value) -> bool { core.json_bool(r, "isError", true) }
+
+test "tools explain a wrong call well enough to fix it" {
+    let cfg = sample_config()
+    let (no_repo, hint) = use_tool(cfg, "inspect_entity", "{\"repo\":\"codec\"}")?
+    assert no_repo && hint.contains("Did you mean Orhun/Codec?")
+    let (no_query, why) = use_tool(cfg, "search_tome", "{}")?
+    assert no_query && why.contains("query is required")
+    let (too_few, count) = use_tool(cfg, "compare_entities", "{\"repos\":[\"orhun/codec\"]}")?
+    assert too_few && count.contains("2 to 5")
+    let (unknown, near) = use_tool(cfg, "compare_entities", "{\"repos\":[\"orhun/codec\",\"nobody/codec\"]}")?
+    assert unknown && near.contains("Orhun/Codec")
+    let (failed, record) = use_tool(cfg, "inspect_entity", "{\"repo\":\"https://github.com/Orhun/Codec.git\"}")?
+    assert !failed && record.contains("Clone:     https://github.com/Orhun/Codec.git") && record.contains("License:   MIT")
+}
+
+test "compare answers over the API and MCP" {
+    provide { std.sys.MemFs } {
+        let cfg = sample_config()
+        let other = core.Project.candidate("nina", "toml", "manual", 1_700_000_000)
+        other.description = "TOML | parser"
+        cfg.index.state.projects.push(other)
+        let both = answer_get(cfg, "/api/v1/compare", "ids=nina/toml,orhun/codec")
+        assert both.status == 200
+        let list = std.json.Value.parse(body_of(both))?.get("projects")?
+        assert list.len() == 2 && core.json_str(list.at(0)?, "id", "") == "nina/toml"
+        assert answer_get(cfg, "/api/v1/compare", "ids=nina/toml").status == 400
+        assert answer_get(cfg, "/api/v1/compare", "").status == 400
+        let lost = answer_get(cfg, "/api/v1/compare", "ids=nina/toml,no/codec")
+        assert lost.status == 404 && body_of(lost).contains("Orhun/Codec")
+        let (failed, table) = use_tool(cfg, "compare_entities", "{\"repos\":[\"nina/toml\",\"orhun/codec\"]}")?
+        assert !failed && table.starts_with("| | nina/toml | Orhun/Codec |") && table.contains("TOML / parser")
     }
 }
 
