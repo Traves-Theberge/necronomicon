@@ -65,11 +65,11 @@ blood build app.main --release -o out/necronomicon
 
 On Windows, end the last line with `-o out/necronomicon.exe`, and write `.\out\necronomicon.exe` in the commands below.
 
-The commands below use `./out/necronomicon`. With a download, use `./necronomicon`.
+<!-- Hidden until the first release. See "Publish a release" in CONTRIBUTING.md.
 
 ### Downloads
 
-No release is out yet, so these links do not work until the first one. Download the newest build for your computer. It needs nothing else installed. A release also publishes the Docker image `ghcr.io/sxnzs/necronomicon`, so you can use that name and skip `docker build`.
+Download the newest build for your computer. It needs nothing else installed. A release also publishes the Docker image `ghcr.io/sxnzs/necronomicon`, so you can use that name and skip `docker build`.
 
 | Computer | Download |
 |---|---|
@@ -94,6 +94,10 @@ cd necronomicon-windows-x86_64
 ```
 
 The builds are not signed. On a Mac, download with `curl` as above, because macOS blocks unsigned programs that a browser downloaded. Each release lists its checksums in `SHA256SUMS.txt`.
+
+The commands below use `./out/necronomicon`. With a download, use `./necronomicon`.
+
+-->
 
 ## Checks
 
@@ -200,7 +204,6 @@ This is optional. It reads the published index, so there is nothing to sync, and
 
 ```sh
 claude mcp add --scope user necronomicon '--' docker run -i --rm necronomicon          # with Docker
-claude mcp add --scope user necronomicon -- "$PWD/necronomicon" mcp --remote           # in the folder of a download
 claude mcp add --scope user necronomicon -- "$PWD/out/necronomicon" mcp --remote       # after building it yourself
 ```
 

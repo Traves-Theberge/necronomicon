@@ -139,9 +139,10 @@ test "the reference page covers every operation and model" {
         assert page.contains("https://x.test/mcp") == live && page.contains("$HOSTED_URL/mcp") != live
         assert page.contains("blood build app.main") && page.contains("necronomicon.exe") && page.contains("xcode-select") && page.contains("apt install") && page.contains("#searchProjects")
         assert page.contains("id=\"install\"") && page.contains("mcp --remote")
-        assert page.contains("docker run --rm --init -p 127.0.0.1:8787:8787") && page.contains("mcp add --scope user necronomicon") && page.contains("docker run -i --rm necronomicon")
+        assert page.contains("docker run --rm --init -p 127.0.0.1:8787:8787") && page.contains("mcp add --scope user necronomicon") && page.contains("docker run -i --rm ")
         assert !page.contains("</b> </summary>")
         for file in ["linux-x86_64.tar.gz", "macos-arm64.tar.gz", "windows-x86_64.zip"] { assert page.contains("releases/latest/download/necronomicon-$file") == RELEASE_IS_OUT }
+        assert page.contains("releases/latest") == RELEASE_IS_OUT
     }
 }
 

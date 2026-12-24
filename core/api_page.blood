@@ -300,7 +300,7 @@ priv fn push_install(mut out: str) {
     let what = if RELEASE_IS_OUT {
         "<b>Get the program.</b> Pick Docker, or your system, and run the commands. Without Docker, run them in the folder where the program should live. All the files are on the <a href=\"$DOWNLOADS_URL\">downloads page</a>. You can also build it from source."
     } else {
-        "<b>Build the program.</b> Pick Docker, or your system, and run the commands. Without Docker, they set up <a href=\"https://github.com/anomalyco/blood#get-started\">Blood</a> first, so skip that part if you have it. Ready-made downloads are coming to the <a href=\"$DOWNLOADS_URL\">downloads page</a>."
+        "<b>Build the program.</b> Pick Docker, or your system, and run the commands. Without Docker, they set up <a href=\"https://github.com/anomalyco/blood#get-started\">Blood</a> first, so skip that part if you have it."
     }
     out.push("<li><p>$what</p></li>\n")
     out.push("<li><p><b>Check that it starts.</b> The command ending in <code>--help</code> lists what the program can do.</p></li>\n")
