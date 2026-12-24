@@ -98,6 +98,31 @@ fn push_beloved(mut out: str, state: GrimoireState) {
     out.push("</ol>\n</section>\n")
 }
 
+/// Book height from 1 to 5: the more a project is loved, the taller its book.
+fn book_size(love: u64) -> u64 {
+    if love >= 20 { return 5 }
+    if love >= 10 { return 4 }
+    if love >= 3 { return 3 }
+    if love >= 1 { return 2 }
+    1
+}
+
+/// A bookcase with one spine per project. The chapters below hold the same links, so the spines stay
+/// out of the tab order.
+fn push_library(mut out: str, state: GrimoireState) {
+    out.push("<section id=\"library\">\n<h2>The library</h2>\n<p class=\"intro\">Every project, bound. The taller the book, the more it is loved. Pull one out to read it.</p>\n<ul class=\"shelves\" aria-hidden=\"true\">\n")
+    for c in Category.all() {
+        let items = search_projects(state.projects, "", .Some(c), false, 0)
+        if items.is_empty() { continue }
+        out.push("<li class=\"placard ${c.slug()}\"><span>${html_escape(c.title())}</span></li>\n")
+        for p in items {
+            let cloth = (p.name.len() + p.owner.len() * 3) % 4
+            out.push("<li class=\"book ${c.slug()} size${book_size(p.love())} cloth$cloth\"><a href=\"${project_link(p)}\" tabindex=\"-1\" title=\"${html_escape(p.full_name)}\"><span>${html_escape(p.name)}</span></a></li>\n")
+        }
+    }
+    out.push("</ul>\n</section>\n")
+}
+
 fn push_tile(mut out: str, p: Project) {
     let facts: Vec<str> = []
     if p.stars > 0 { facts.push(plural(p.stars, "star", "stars")) }
@@ -156,6 +181,7 @@ pub fn render_site_html(state: GrimoireState) -> str {
     push_hero(mut out, state)
     out.push("<main>\n")
     push_beloved(mut out, state)
+    push_library(mut out, state)
     push_chapters(mut out, state)
     push_share(mut out, state)
     out.push("<section id=\"agents\">\n<h2>Give it to your agent</h2>\n<p class=\"intro\">The same index comes as files an agent can read: <a href=\"GRIMOIRE.md\">GRIMOIRE.md</a>, <a href=\"grimoire.json\">grimoire.json</a> and <a href=\"SKILL.md\">SKILL.md</a>. The <a href=\"$REPO_URL\">command-line tool</a> also runs as an MCP server.</p>\n</section>\n</main>\n")

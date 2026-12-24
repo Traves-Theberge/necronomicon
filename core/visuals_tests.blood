@@ -37,6 +37,7 @@ test "site escapes third-party text and ranks by love" {
     assert !html.contains("<script>alert")
     assert !html.contains("<img onerror")
     assert html.contains("2 stars and 9 reactions")
+    assert html.contains("<li class=\"book ") && html.contains("size4")
     assert !html.contains("private words")
 }
 

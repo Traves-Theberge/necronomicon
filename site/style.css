@@ -95,6 +95,28 @@ dl div { display: flex; gap: 0.6rem; }
 dt { color: var(--quiet); min-width: 3.5rem; }
 dd { margin: 0; }
 
+/* The library: one long bookcase. Every row is --row tall, so the painted boards line up with the books. */
+#library { padding: 0 0 clamp(4rem, 8vw, 7rem); }
+#library > h2, #library > .intro { margin-left: var(--gutter); margin-right: var(--gutter); }
+.shelves { --row: 17rem; --board: 1.1rem; list-style: none; margin: 2.5rem 0 0; padding: 0 var(--gutter); display: flex; flex-wrap: wrap; column-gap: 2px; border-top: var(--board) solid #2c1a14; background: repeating-linear-gradient(#0000 0 calc(var(--row) - var(--board)), #5a3626 0 calc(var(--row) - var(--board) + 2px), #2c1a14 0 calc(var(--row) - 4px), #120a09 0 var(--row)), repeating-linear-gradient(#050304, #150c0d var(--row)); }
+.book, .placard { height: var(--row); padding-bottom: var(--board); display: flex; align-items: flex-end; }
+.book a { --cover: color-mix(in oklab, var(--hue) 30%, #0d0608); display: flex; align-items: center; justify-content: center; width: 2.6rem; height: 58%; padding: 1.15rem 0; color: var(--bone); text-decoration: none; background: linear-gradient(#0000 0.7rem, var(--trim) 0 calc(0.7rem + 2px), #0000 0 calc(100% - 0.7rem - 2px), var(--trim) 0 calc(100% - 0.7rem), #0000 0), linear-gradient(90deg, #0009, #fff2 28%, #0000 60%, #000a), var(--cover); --trim: color-mix(in srgb, var(--hue) 60%, #0000); transition: transform 0.18s; }
+.book span { writing-mode: vertical-rl; max-height: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 400 1.35rem/1 "Jacquard 24", serif; }
+.book a:hover { transform: translateY(-0.8rem); --trim: var(--tallow); }
+.size2 a { height: 68%; }
+.size3 a { height: 78%; width: 2.9rem; }
+.size4 a { height: 88%; width: 3.3rem; }
+.size5 a { height: 95%; width: 3.9rem; }
+.size4 a, .size5 a { --trim: var(--tallow); color: var(--tallow); }
+.size4 span { font-size: 1.7rem; }
+.size5 span { font-size: 2.1rem; }
+.cloth1 a { --cover: color-mix(in oklab, var(--hue) 20%, #0d0608); }
+.cloth2 a { --cover: color-mix(in oklab, var(--hue) 38%, #0d0608); }
+.cloth3 a { --cover: color-mix(in oklab, var(--hue) 24%, #1d120c); width: 2.2rem; }
+.placard { padding-left: 0.6rem; padding-right: 0.6rem; }
+.placard:first-child { padding-left: 0; }
+.placard span { width: 7.5rem; min-height: 60%; display: flex; align-items: center; justify-content: center; text-align: center; padding: 2.4rem 0.5rem 0.8rem; color: var(--hue); font: 400 1.6rem/1 "Jacquard 24", serif; background: color-mix(in srgb, var(--hue) 14%, #0d0608); mask: url(arch.svg) center / 100% 100% no-repeat; }
+
 .search { margin: 0; padding: 0 var(--gutter) 2.5rem; }
 .search label { display: block; font-size: 1.375rem; }
 .search input { width: min(100%, 34rem); margin-top: 0.5rem; padding: 0.7rem 1rem; font: inherit; font-size: 1.375rem; color: var(--bone); background: var(--clot); border: 1px solid var(--quiet); border-radius: 0; }
@@ -132,10 +154,11 @@ footer p { max-width: 42em; margin: 0 0 0.6rem; }
 @media (max-width: 52rem) {
   .chapters { grid-template-columns: repeat(2, 1fr); gap: 0.75rem 1.25rem; }
   .nest { height: 9rem; }
+  .shelves { --row: 13.5rem; }
   .plate, .plate:nth-child(n) { grid-column: 1 / -1; }
 }
 @media (max-width: 36rem) {
   .tile:first-child { grid-column: auto; grid-row: auto; }
   .chapter-head { flex-direction: column; align-items: flex-start; }
 }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .wings { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .wings { animation: none !important; } .book a { transition: none; } }
