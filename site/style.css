@@ -16,7 +16,7 @@
 body, .chapter, .plate { --quiet: color-mix(in srgb, var(--bone) 76%, var(--ground)); }
 
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
+
 body { margin: 0; background: var(--night); color: var(--bone); font: 1.1875rem/1.5 Alegreya, Georgia, serif; font-variant-numeric: lining-nums; }
 a { color: inherit; text-decoration-color: var(--quiet); text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
 a:hover { text-decoration-color: var(--tallow); }
@@ -33,7 +33,10 @@ h3 { margin: 0; line-height: 1.2; }
 
 /* Hero: the swarm fills it and settles above the chapter links. */
 .hero { position: relative; min-height: 100svh; display: flex; flex-direction: column; justify-content: space-between; padding: clamp(1.25rem, 4vh, 3rem) var(--gutter) 1.75rem; overflow: hidden; }
-#swarm { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; background: var(--night); }
+#swarm { position: absolute; inset: 0; width: 100%; height: 100%; background: var(--night); }
+/* Without WebGL the hero keeps a plain moonlit sky and softly lit windows. */
+#swarm.unlit { background: radial-gradient(circle at calc(100% - 5rem) 6rem, #e8674a, #a51f22 6rem, #7a1118 7.4rem, #5a0e1777 7.6rem, #0000 24rem), linear-gradient(#07060c, #2a0a14 14rem, #0b080e 19rem); }
+.unlit ~ .chapters .nest { background: radial-gradient(#ffc46b44, #ffc46b0f); mask: url(arch.svg) center / 100% 100% no-repeat; }
 .hero-text { position: relative; pointer-events: none; }
 .hero-text a { pointer-events: auto; }
 h1 { font-size: clamp(4rem, 17vw, 16rem); margin-left: -0.03em; line-height: 0.82; }
@@ -43,10 +46,10 @@ h1, .lead, .synced { text-shadow: 0 2px 0 var(--night), 0 0 1.2rem var(--night),
 .chapters { position: relative; display: grid; grid-template-columns: repeat(6, 1fr); gap: 1.25rem; pointer-events: none; }
 .chapters a { pointer-events: auto; text-decoration: none; line-height: 1.2; }
 .chapters a:hover b { text-decoration: underline; text-decoration-color: var(--tallow); }
-.chapters b { display: block; font-size: 1.125rem; }
+.chapters b { display: block; font-size: 1.1875rem; margin-top: 0.9rem; }
 .chapters a > span:last-child { color: var(--quiet); }
 .nest { display: block; height: clamp(12rem, 46vh, 30rem); pointer-events: none; }
-.swarm-label { position: absolute; margin: 0; padding: 0.15rem 0.6rem; background: var(--clot); pointer-events: none; white-space: nowrap; z-index: 2; }
+.swarm-label { position: absolute; left: 0; top: 0; margin: 0; padding: 0.15rem 0.6rem; background: var(--clot); pointer-events: none; white-space: nowrap; z-index: 2; }
 .swarm-label .picture { width: 15rem; margin: 0.35rem 0 0.3rem; }
 
 .quiet, .intro { color: var(--quiet); }
@@ -67,7 +70,9 @@ h1, .lead, .synced { text-shadow: 0 2px 0 var(--night), 0 0 1.2rem var(--night),
 /* An insect without a photograph hangs in a lit chapel window. */
 span.picture { background: radial-gradient(circle at 50% 65%, color-mix(in srgb, var(--hue) 45%, transparent), color-mix(in srgb, var(--hue) 9%, transparent) 70%); mask: url(arch.svg) center / 100% 100% no-repeat; }
 span.picture .specimen { padding: 14% 8% 6%; }
-picture.picture { box-shadow: 0 0 0 1px var(--iron); transition: box-shadow 0.25s; }
+picture.picture { box-shadow: 0 0 0 1px var(--iron), 0 1.1rem 1.8rem -0.9rem #000c; }
+.tile .picture > * { transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.tile a:hover .picture > *, .tile a:focus-visible .picture > * { transform: scale(1.045); }
 a:hover picture.picture, a:focus-visible picture.picture { box-shadow: 0 0 0 1px var(--tallow), 0 0 3.5rem -0.5rem #ffb04d99; }
 .specimen { display: block; width: 100%; height: 100%; padding: 8%; }
 .specimen .a { fill: var(--bone); }
@@ -78,13 +83,14 @@ a:hover .wings, a:focus-visible .wings { animation: flap 0.22s steps(2, jump-non
 @keyframes flap { to { transform: scaleX(0.55); } }
 
 /* Plates: the first is the largest, then the grid alternates wide and narrow. */
-#beloved { padding: clamp(3.5rem, 8vw, 7rem) var(--gutter); }
+#beloved { padding: clamp(3.5rem, 8vw, 7rem) var(--gutter); background: radial-gradient(70rem 40rem at 78% 4rem, #4a0f1a66, #0000), radial-gradient(50rem 60rem at 8% 60%, #2a0d2455, #0000); }
 .plates { list-style: none; margin: 2.5rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(12, 1fr); gap: clamp(2.5rem, 5vw, 4.5rem) clamp(1.25rem, 3vw, 2.75rem); }
 .plate { grid-column: span 5; }
 .plate:first-child { grid-column: 1 / -1; }
 .plate:nth-child(4n + 2), .plate:nth-child(4n + 5) { grid-column: span 7; }
 .plate:last-child:nth-child(even) { grid-column: 1 / -1; }
-.plate .picture { aspect-ratio: auto; }
+.plate .picture { aspect-ratio: auto; border: 1px solid #000; outline: 1px solid #7a4f58; outline-offset: 7px; margin: 8px; box-shadow: 0 0 0 7px #1c1218, 0 0 0 8px #0a0609, 0 2.2rem 3.5rem -1rem #000; }
+.plate a:hover .picture, .plate a:focus-visible .picture { outline-color: var(--tallow); box-shadow: 0 0 0 7px #241319, 0 0 0 8px #0a0609, 0 0 5rem -0.6rem #ffb04d80; }
 .plate .picture img { aspect-ratio: auto 16 / 10; height: auto; max-height: 85vh; object-fit: contain; }
 .plate p { margin: 0.3rem 0 0; max-width: 34em; }
 .plate a, .tile a { text-decoration: none; }
@@ -98,24 +104,37 @@ dd { margin: 0; }
 /* The library: one long bookcase. Every row is --row tall, so the painted boards line up with the books. */
 #library { padding: 0 0 clamp(4rem, 8vw, 7rem); }
 #library > h2, #library > .intro { margin-left: var(--gutter); margin-right: var(--gutter); }
-.shelves { --row: 17rem; --board: 1.1rem; list-style: none; margin: 2.5rem 0 0; padding: 0 var(--gutter); display: flex; flex-wrap: wrap; column-gap: 2px; border-top: var(--board) solid #2c1a14; background: repeating-linear-gradient(#0000 0 calc(var(--row) - var(--board)), #5a3626 0 calc(var(--row) - var(--board) + 2px), #2c1a14 0 calc(var(--row) - 4px), #120a09 0 var(--row)), repeating-linear-gradient(#050304, #150c0d var(--row)); }
+.shelves { --row: 18rem; --board: 1.5rem; position: relative; list-style: none; margin: 2.5rem 0 0; padding: 0 var(--gutter); display: flex; flex-wrap: wrap; column-gap: 1px; border-top: var(--board) solid #2a1811; box-shadow: inset 0 1.6rem 1.6rem -1rem #000, 0 2rem 3rem -1rem #000;
+  background:
+    linear-gradient(90deg, #000c, #0000 9% 91%, #000c),
+    repeating-linear-gradient(#0000 0 calc(var(--row) - var(--board)), #8a5636 0 calc(var(--row) - var(--board) + 1px), #4c2c1d 0 calc(var(--row) - var(--board) + 5px), #2f1a12 0 calc(var(--row) - 5px), #110807 0 var(--row)),
+    repeating-linear-gradient(#000 0, #0000 2.6rem calc(var(--row) - var(--board)), #000 0 var(--row)),
+    repeating-linear-gradient(90deg, #1b0f0c 0 7.4rem, #0c0605 0 calc(7.4rem + 2px), #170c0a 0 13.1rem, #0a0504 0 calc(13.1rem + 2px)); }
+/* Candlelight. Only its opacity moves, so the compositor does all the work. */
+.shelves::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(26rem 15rem at 22% 9rem, #ff9a3d2e, #0000), radial-gradient(30rem 17rem at 71% 27rem, #ff8a3d26, #0000), radial-gradient(28rem 16rem at 34% 63rem, #ff9a3d26, #0000), radial-gradient(30rem 16rem at 82% 81rem, #ff8a3d22, #0000), radial-gradient(28rem 16rem at 16% 117rem, #ff9a3d22, #0000); will-change: opacity; animation: candle 5.3s ease-in-out infinite; }
+@keyframes candle { 0%, 100% { opacity: 0.85; } 13% { opacity: 1; } 21% { opacity: 0.74; } 34% { opacity: 0.96; } 52% { opacity: 0.8; } 61% { opacity: 1; } 78% { opacity: 0.7; } 88% { opacity: 0.94; } }
 .book, .placard { height: var(--row); padding-bottom: var(--board); display: flex; align-items: flex-end; }
-.book a { --cover: color-mix(in oklab, var(--hue) 30%, #0d0608); display: flex; align-items: center; justify-content: center; width: 2.6rem; height: 58%; padding: 1.15rem 0; color: var(--bone); text-decoration: none; background: linear-gradient(#0000 0.7rem, var(--trim) 0 calc(0.7rem + 2px), #0000 0 calc(100% - 0.7rem - 2px), var(--trim) 0 calc(100% - 0.7rem), #0000 0), linear-gradient(90deg, #0009, #fff2 28%, #0000 60%, #000a), var(--cover); --trim: color-mix(in srgb, var(--hue) 60%, #0000); transition: transform 0.18s; }
-.book span { writing-mode: vertical-rl; max-height: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 400 1.35rem/1 "Jacquard 24", serif; }
-.book a:hover { transform: translateY(-0.8rem); --trim: var(--tallow); }
+.book a { --cover: color-mix(in oklab, var(--hue) 34%, #0d0608); --trim: color-mix(in srgb, var(--hue) 70%, #0000); display: flex; align-items: center; justify-content: center; width: 2.6rem; height: 58%; padding: 2.1rem 0 1.6rem; color: var(--bone); text-decoration: none; border-radius: 5px 5px 1px 1px / 9px 9px 1px 1px; transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+  background:
+    linear-gradient(#0000 0.9rem, var(--trim) 0 calc(0.9rem + 1px), #0000 0 1.25rem, var(--trim) 0 calc(1.25rem + 1px), #0000 0 calc(100% - 1.05rem), var(--trim) 0 calc(100% - 1.05rem + 1px), #0000 0 calc(100% - 0.7rem), var(--trim) 0 calc(100% - 0.7rem + 1px), #0000 0),
+    linear-gradient(90deg, #000b, #ffffff14 14%, #ffffff38 30%, #ffffff0a 46%, #0003 72%, #000c),
+    linear-gradient(#ffffff1f, #0000 6px 82%, #0007),
+    var(--cover); box-shadow: 3px 0 5px -2px #000c; }
+.book span { writing-mode: vertical-rl; max-height: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 400 1.35rem/1 "Jacquard 24", serif; text-shadow: 0 1px 0 #0009; }
+.book a:hover { transform: translateY(-1.1rem) scale(1.03); --trim: var(--tallow); }
 .size2 a { height: 68%; }
 .size3 a { height: 78%; width: 2.9rem; }
 .size4 a { height: 88%; width: 3.3rem; }
-.size5 a { height: 95%; width: 3.9rem; }
-.size4 a, .size5 a { --trim: var(--tallow); color: var(--tallow); }
+.size5 a { height: 96%; width: 3.9rem; }
+.size4 a, .size5 a { --trim: var(--tallow); color: #ffd489; }
 .size4 span { font-size: 1.7rem; }
 .size5 span { font-size: 2.1rem; }
-.cloth1 a { --cover: color-mix(in oklab, var(--hue) 20%, #0d0608); }
-.cloth2 a { --cover: color-mix(in oklab, var(--hue) 38%, #0d0608); }
-.cloth3 a { --cover: color-mix(in oklab, var(--hue) 24%, #1d120c); width: 2.2rem; }
+.cloth1 a { --cover: color-mix(in oklab, var(--hue) 22%, #0d0608); }
+.cloth2 a { --cover: color-mix(in oklab, var(--hue) 44%, #0d0608); }
+.cloth3 a { --cover: color-mix(in oklab, var(--hue) 26%, #24160d); width: 2.2rem; }
 .placard { padding-left: 0.6rem; padding-right: 0.6rem; }
 .placard:first-child { padding-left: 0; }
-.placard span { width: 7.5rem; min-height: 60%; display: flex; align-items: center; justify-content: center; text-align: center; padding: 2.4rem 0.5rem 0.8rem; color: var(--hue); font: 400 1.6rem/1 "Jacquard 24", serif; background: color-mix(in srgb, var(--hue) 14%, #0d0608); mask: url(arch.svg) center / 100% 100% no-repeat; }
+.placard span { width: 8rem; height: 74%; display: flex; align-items: center; justify-content: center; text-align: center; padding: 3.4rem 0.5rem 0.8rem; color: color-mix(in srgb, var(--hue) 70%, var(--bone)); font: 400 1.6rem/1 "Jacquard 24", serif; background: radial-gradient(circle at 50% 62%, color-mix(in srgb, var(--hue) 42%, #0d0608), color-mix(in srgb, var(--hue) 13%, #0d0608) 72%); mask: url(arch.svg) center / 100% 100% no-repeat; }
 
 .search { margin: 0; padding: 0 var(--gutter) 2.5rem; }
 .search label { display: block; font-size: 1.375rem; }
@@ -125,11 +144,16 @@ dd { margin: 0; }
 /* Iron railings where one part of the city meets the next. */
 .chapter, footer { position: relative; }
 .chapter::before, footer::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 45px; background: #040206; mask: url(fence.svg) 0 100% / 72px 45px repeat-x; pointer-events: none; }
-.chapter { background: var(--ground); padding: clamp(2.5rem, 6vw, 5rem) var(--gutter); }
+.chapter { background: radial-gradient(48rem 30rem at 12% 0, color-mix(in oklab, var(--hue) 20%, #0000), #0000), linear-gradient(#0000 60%, #0006), var(--ground); padding: clamp(2.5rem, 6vw, 5rem) var(--gutter); }
 .chapter-head { display: flex; align-items: center; gap: clamp(1rem, 3vw, 3rem); }
-.chapter-head .specimen { width: clamp(7rem, 20vw, 17rem); height: auto; padding: 0; flex: none; }
+.chapter-head .specimen { filter: drop-shadow(0 0 1.6rem color-mix(in srgb, var(--hue) 55%, #0000)); width: clamp(7rem, 20vw, 17rem); height: auto; padding: 0; flex: none; }
 .lore-name { margin: 0.5rem 0 0; color: var(--hue); font: 400 1.75rem/1.1 "Jacquard 24", serif; }
 .tiles { list-style: none; margin: 2.25rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.5rem), 1fr)); grid-auto-flow: dense; gap: 2rem 1.5rem; }
+/* A picture that arrives late redraws only itself. */
+.tile .picture { contain: strict; }
+/* Once laid out, tiles and shelves out of view are not drawn, and keep the height they really had. The margin leaves room for the glow. */
+.tile, .shelves { contain-intrinsic-height: auto 20rem; }
+.settled .tile, .settled .shelves { content-visibility: auto; overflow-clip-margin: 4rem; }
 .tile:first-child { grid-column: span 2; grid-row: span 2; }
 .name { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.6rem; }
 .name .specimen { width: 3.5rem; height: 2.2rem; padding: 0; margin-left: -0.5rem; flex: none; }
@@ -154,12 +178,12 @@ footer p { max-width: 42em; margin: 0 0 0.6rem; }
 
 @media (max-width: 52rem) {
   .chapters { grid-template-columns: repeat(2, 1fr); gap: 0.75rem 1.25rem; }
-  .nest { height: 9rem; }
-  .shelves { --row: 13.5rem; }
+  .nest { height: 14.5rem; }
+  .shelves { --row: 14.5rem; --board: 1.2rem; }
   .plate, .plate:nth-child(n) { grid-column: 1 / -1; }
 }
 @media (max-width: 36rem) {
   .tile:first-child { grid-column: auto; grid-row: auto; }
   .chapter-head { flex-direction: column; align-items: flex-start; }
 }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .wings { animation: none !important; } .book a { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .wings { animation: none !important; } .book a, .tile .picture > * { transition: none; } .shelves::after { animation: none; } }
