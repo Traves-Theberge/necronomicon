@@ -348,7 +348,7 @@ priv fn push_mcp(mut out: str, shown: str) {
 
 priv fn push_nav(mut out: str, spec: std.json.Value, tags: std.json.Value, paths: std.json.Value, models: Vec<str>) {
     out.push("<aside class=\"rail\">\n<div class=\"rail-top\"><a class=\"brand\" href=\"../\">Necronomicon</a><button type=\"button\" class=\"button small menu\" aria-expanded=\"false\" aria-controls=\"contents\" hidden>Menu</button></div>\n")
-    out.push("<nav id=\"contents\" aria-label=\"Contents\">\n<p class=\"find\" hidden><label for=\"find\">Find in the reference</label><input id=\"find\" type=\"search\" autocomplete=\"off\" spellcheck=\"false\"><kbd aria-hidden=\"true\">/</kbd></p>\n<p class=\"none\" hidden>Nothing matches.</p>\n")
+    out.push("<nav id=\"contents\" aria-label=\"Contents\">\n<p class=\"find\" hidden><label for=\"find\">Find on this page</label><input id=\"find\" type=\"search\" autocomplete=\"off\" spellcheck=\"false\"><kbd aria-hidden=\"true\">/</kbd></p>\n<p class=\"none\" hidden>Nothing matches.</p>\n")
     out.push("<div class=\"rail-group\"><h2>Start</h2><ul><li><a href=\"#start\">Introduction</a></li><li><a href=\"#care\">Handle with care</a></li></ul></div>\n")
     for t in 0..tags.len() {
         let .Some(tag) = tags.at_view(t) else { continue }
