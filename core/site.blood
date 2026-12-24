@@ -1,0 +1,164 @@
+// Renders the public website's index.html. Styles, fonts, and the swarm script live in `site/`.
+namespace core
+
+const SITE_URL: str = "https://sxnzs.github.io/necronomicon/"
+const REPO_URL: str = "https://github.com/sxnzs/necronomicon"
+
+/// Escapes text for HTML content and quoted attributes.
+pub fn html_escape(s: str) -> str {
+    let t = std.text.replace(s, "&", "&amp;")
+    t = std.text.replace(t, "<", "&lt;")
+    t = std.text.replace(t, ">", "&gt;")
+    t = std.text.replace(t, "\"", "&quot;")
+    std.text.replace(t, "'", "&#39;")
+}
+
+fn plural(n: u64, one: str, many: str) -> str {
+    "${format_u64_commas(n)} ${if n == 1 { one } else { many }}"
+}
+
+fn project_link(p: Project) -> str {
+    html_escape("https://github.com/${p.full_name}")
+}
+
+/// Turns `2026-12-24T01:38:22.88Z` into `2026-12-24 01:38 UTC`.
+fn short_time(iso: str) -> str {
+    if iso.len() < 16 { return iso.clone() }
+    "${iso[0..10]} ${iso[11..16]} UTC"
+}
+
+fn push_head(mut out: str) {
+    out.push("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n")
+    out.push("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
+    out.push("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self' data: https://github.com https://*.githubusercontent.com https://github-production-user-asset-6210df.s3.amazonaws.com; base-uri 'none'; form-action 'none'\">\n")
+    out.push("<title>Necronomicon: the most loved projects written in Blood</title>\n")
+    out.push("<meta name=\"description\" content=\"A living index of projects written in the Blood language, ranked by how much people love them.\">\n")
+    out.push("<meta name=\"theme-color\" content=\"#0d0910\">\n<link rel=\"canonical\" href=\"$SITE_URL\">\n")
+    out.push("<meta property=\"og:title\" content=\"Necronomicon\">\n<meta property=\"og:description\" content=\"The most loved projects written in Blood, how they look, and how they move.\">\n<meta property=\"og:url\" content=\"$SITE_URL\">\n")
+    out.push("<link rel=\"icon\" href=\"favicon.svg\">\n<link rel=\"preload\" href=\"fonts/jacquard-24.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>\n")
+    out.push("<link rel=\"stylesheet\" href=\"style.css\">\n<script src=\"swarm.js\" defer></script>\n</head>\n")
+}
+
+fn push_hero(mut out: str, state: GrimoireState) {
+    out.push("<header class=\"hero\" id=\"top\">\n<canvas id=\"swarm\" aria-hidden=\"true\"></canvas>\n<div class=\"hero-text\">\n")
+    out.push("<h1>Necronomicon</h1>\n<p class=\"lead\">A living index of projects written in <a href=\"https://blood-lang.org\">Blood</a>. Each insect is one of them, and the biggest are the most loved.</p>\n")
+    out.push("<p class=\"synced\">${plural(state.projects.len(), "project", "projects")}, last updated <time datetime=\"${html_escape(state.last_sync_at)}\">${html_escape(short_time(state.last_sync_at))}</time></p>\n</div>\n")
+    out.push("<nav class=\"chapters\" aria-label=\"Chapters\">\n")
+    for c in Category.all() {
+        let count = search_projects(state.projects, "", .Some(c), false, 0).len()
+        out.push("<a href=\"#${c.slug()}\" data-chapter=\"${c.slug()}\"><span class=\"nest\"></span><b>${html_escape(c.title())}</b> <span>${plural(count, "project", "projects")}</span></a>\n")
+    }
+    out.push("</nav>\n<p id=\"swarm-label\" class=\"swarm-label\" hidden></p>\n</header>\n")
+}
+
+/// The project's own preview, or its insect when it has none.
+fn push_picture(mut out: str, p: Project) {
+    let v = p.visuals
+    if v.preview_url.is_empty() {
+        out.push("<span class=\"picture\">${specimen_svg(p.full_name)}</span>")
+        return
+    }
+    let alt = if v.preview_alt.is_empty() { "Preview of ${p.name}" } else { v.preview_alt }
+    let whole = ascii_lower(v.preview_url).ends_with(".svg")
+    out.push("<picture class=\"picture${if whole { " whole" } else { "" }}\">")
+    if v.preview_moves {
+        // A still image for people who ask for reduced motion.
+        out.push("<source media=\"(prefers-reduced-motion: reduce)\" srcset=\"still.svg\">")
+    }
+    out.push("<img src=\"${html_escape(v.preview_url)}\" alt=\"${html_escape(alt)}\" loading=\"lazy\" decoding=\"async\" referrerpolicy=\"no-referrer\"></picture>")
+}
+
+fn push_plate(mut out: str, p: Project) {
+    let v = p.visuals
+    out.push("<li class=\"plate ${p.category.slug()}\"><a href=\"${project_link(p)}\">")
+    push_picture(mut out, p)
+    out.push("<h3>${html_escape(p.name)}</h3></a>\n")
+    out.push("<p class=\"love\">${plural(p.stars, "star", "stars")}")
+    if p.reactions() > 0 { out.push(" and ${plural(p.reactions(), "reaction", "reactions")}") }
+    out.push(" <span class=\"quiet\">by ${html_escape(p.owner)}</span></p>\n")
+    out.push("<p>${html_escape(clean_summary(p.description, 180))}</p>\n")
+    if !v.look.is_empty() || !v.motion.is_empty() {
+        out.push("<dl>")
+        if !v.look.is_empty() { out.push("<div><dt>Look</dt><dd>${html_escape(join_tags(v.look))}</dd></div>") }
+        if !v.motion.is_empty() { out.push("<div><dt>Motion</dt><dd>${html_escape(join_tags(v.motion))}</dd></div>") }
+        out.push("</dl>\n")
+    }
+    out.push("</li>\n")
+}
+
+fn push_beloved(mut out: str, state: GrimoireState) {
+    out.push("<section id=\"beloved\">\n<h2>The most loved</h2>\n<p class=\"intro\">Ranked by GitHub stars plus Discord reactions. The pictures are the projects' own.</p>\n<ol class=\"plates\">\n")
+    let shown = 0u64
+    for p in beloved_projects(state.projects, 0) {
+        if p.visuals.preview_url.is_empty() || p.category == .Tomes { continue }
+        push_plate(mut out, p)
+        shown += 1
+        if shown == 12 { break }
+    }
+    out.push("</ol>\n</section>\n")
+}
+
+fn push_tile(mut out: str, p: Project) {
+    let facts: Vec<str> = []
+    if p.stars > 0 { facts.push(plural(p.stars, "star", "stars")) }
+    if p.purity != .Unmeasured { facts.push("${format_fixed(p.blood_ratio * 100.0, 0)}% Blood") }
+    out.push("<li class=\"tile\" data-name=\"${html_escape(p.full_name)}\" data-chapter=\"${p.category.slug()}\" data-love=\"${p.love()}\" data-style=\"${html_escape("${join_tags(p.visuals.look)} ${join_tags(p.visuals.motion)}")}\">")
+    out.push("<a href=\"${project_link(p)}\">")
+    push_picture(mut out, p)
+    out.push("<span class=\"name\">")
+    if !p.visuals.preview_url.is_empty() { out.push(specimen_svg(p.full_name)) }
+    out.push("<b>${html_escape(p.name)}</b></span></a><span class=\"quiet\">${html_escape(p.owner)}</span>")
+    if !p.description.is_empty() { out.push("<p>${html_escape(clean_summary(p.description, 130))}</p>") }
+    if !facts.is_empty() { out.push("<p class=\"love\">${join_tags(facts)}</p>") }
+    out.push("</li>\n")
+}
+
+fn push_chapters(mut out: str, state: GrimoireState) {
+    out.push("<div id=\"index\">\n<p class=\"search\" hidden><label for=\"q\">Search every project by name, description or style</label><input id=\"q\" type=\"search\" autocomplete=\"off\" spellcheck=\"false\"></p>\n<p id=\"no-match\" hidden>No project matches. Try a shorter word.</p>\n")
+    for c in Category.all() {
+        let items = search_projects(state.projects, "", .Some(c), false, 0)
+        out.push("<section class=\"chapter ${c.slug()}\" id=\"${c.slug()}\">\n<div class=\"chapter-head\">${specimen_svg(c.title())}<div><h2>${html_escape(c.title())}</h2>\n<p class=\"intro\">${html_escape(c.lore_epigraph())}</p></div></div>\n")
+        if items.is_empty() {
+            out.push("<p>Nothing here yet.</p>\n</section>\n")
+            continue
+        }
+        out.push("<ul class=\"tiles\">\n")
+        for p in items { push_tile(mut out, p) }
+        out.push("</ul>\n</section>\n")
+    }
+    out.push("</div>\n")
+}
+
+fn push_share(mut out: str, state: GrimoireState) {
+    let .Some(s) = state.latest_share else { return }
+    out.push("<section id=\"share\">\n<h2>A million repositories</h2>\n")
+    out.push("<p class=\"intro\">Each speck stands for one repository in a million, shared out by language. Blood gets about ${format_fixed(s.blood_repo_share_ppm, 1)} specks, shown under the lens.</p>\n")
+    out.push("<div class=\"field\" data-ppm=\"${format_fixed(s.blood_repo_share_ppm, 3)}\" hidden><canvas width=\"1250\" height=\"800\" aria-hidden=\"true\"></canvas></div>\n")
+    out.push("<table>\n<thead><tr><th scope=\"col\">Language</th><th scope=\"col\" class=\"num\">GitHub repositories</th></tr></thead>\n<tbody>\n")
+    out.push("<tr class=\"ours\"><td>Blood</td><td class=\"num\">${format_u64_commas(s.blood_topic_repos)}</td></tr>\n")
+    let langs = s.regular_languages.clone()
+    langs.sort_by(|a: LanguageCensusEntry, b: LanguageCensusEntry| {
+        if a.repo_count > b.repo_count { return .Less }
+        if a.repo_count < b.repo_count { return .Greater }
+        .Equal
+    })
+    for e in langs {
+        out.push("<tr data-language=\"${html_escape(e.language)}\" data-count=\"${e.repo_count}\"><td>${html_escape(e.language)}</td><td class=\"num\">${format_u64_commas(e.repo_count)}</td></tr>\n")
+    }
+    out.push("</tbody>\n</table>\n<p class=\"intro\">Only repositories tagged as Blood are counted, so the real number is higher. Inside the projects tracked here, ${format_fixed(s.catalog_blood_pct, 0)}% of the code is Blood.</p>\n</section>\n")
+}
+
+/// Renders the complete `index.html` for the public website.
+pub fn render_site_html(state: GrimoireState) -> str {
+    let out = ""
+    push_head(mut out)
+    out.push("<body>\n<a class=\"skip\" href=\"#beloved\">Skip to the projects</a>\n")
+    push_hero(mut out, state)
+    out.push("<main>\n")
+    push_beloved(mut out, state)
+    push_chapters(mut out, state)
+    push_share(mut out, state)
+    out.push("<section id=\"agents\">\n<h2>Give it to your agent</h2>\n<p class=\"intro\">The same index comes as files an agent can read: <a href=\"GRIMOIRE.md\">GRIMOIRE.md</a>, <a href=\"grimoire.json\">grimoire.json</a> and <a href=\"SKILL.md\">SKILL.md</a>. The <a href=\"$REPO_URL\">command-line tool</a> also runs as an MCP server.</p>\n</section>\n</main>\n")
+    out.push("<footer>\n<p>Chapters, looks and motion are guessed from each project's own words, so some land in odd places. Names, pictures and descriptions belong to their authors.</p>\n<p><a href=\"$REPO_URL\">Source on GitHub</a></p>\n</footer>\n</body>\n</html>\n")
+    out
+}

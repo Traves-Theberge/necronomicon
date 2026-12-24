@@ -110,6 +110,9 @@ priv fn handle_tools_call(id: Option<view std.json.Value>, params: Option<view s
             }
             rpc_text_tool_reply(id, core.render_rank_table(items, title), false)
         }
+        "summon_beloved" => {
+            rpc_text_tool_reply(id, core.render_beloved_table(core.beloved_projects(state.projects, limit)), false)
+        }
         "search_tome" => {
             let q = match args_opt {
                 .Some(a) => core.json_str(a, "query", ""),
@@ -211,6 +214,7 @@ pub fn handle_mcp_line(line: str, data_dir: str) -> Option<str> needs { std.sys.
             w.begin_array()
             write_tool_def(mut w, "summon_latest", "Return newly unearthed and rising Blood projects.", r#"{"type":"object","properties":{"limit":{"type":"integer"}}}"#)
             write_tool_def(mut w, "consult_grimoire", "Return top-ranked Blood projects overall or by Necronomicon chapter.", r#"{"type":"object","properties":{"category":{"type":"string","enum":["daemons","spells","charms","gates","relics","tomes"]},"pure_only":{"type":"boolean"},"limit":{"type":"integer"}}}"#)
+            write_tool_def(mut w, "summon_beloved", "Return the most loved Blood projects with their look, motion, and preview image.", r#"{"type":"object","properties":{"limit":{"type":"integer"}}}"#)
             write_tool_def(mut w, "search_tome", "Search tracked Blood projects by name, description, or topic.", r#"{"type":"object","required":["query"],"properties":{"query":{"type":"string"},"category":{"type":"string"},"pure_only":{"type":"boolean"},"limit":{"type":"integer"}}}"#)
             write_tool_def(mut w, "inspect_entity", "Inspect a single owner/repo dossier with Blood purity and Discord mentions.", r#"{"type":"object","required":["repo"],"properties":{"repo":{"type":"string"}}}"#)
             write_tool_def(mut w, "blood_share", "Report GitHub Blood vs regular languages adoption and catalog purity breakdown.", r#"{"type":"object","properties":{"format":{"type":"string","enum":["text","json"]}}}"#)

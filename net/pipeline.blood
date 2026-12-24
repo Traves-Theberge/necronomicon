@@ -36,12 +36,12 @@ pub fn merge_candidate(
         if p.key() == key {
             core.add_unique_str(mut p.sources, source)
             if mention is .Some(dm) {
-                let dup = for i in 0..p.discord_mentions.len() {
-                    if !dm.message_id.is_empty() && p.discord_mentions[i].message_id == dm.message_id {
-                        break true
+                let dup = false
+                for known in mut p.discord_mentions {
+                    if !dm.message_id.is_empty() && known.message_id == dm.message_id {
+                        known.reactions = dm.reactions
+                        dup = true
                     }
-                } else {
-                    false
                 }
                 if !dup {
                     p.discord_mentions.push(dm.clone())
@@ -65,6 +65,23 @@ priv fn split_owner_repo(full: str) -> Option<(str, str)> {
     .Some((full[0..i].clone(), full[i + 1..].clone()))
 }
 
+priv fn cursor_for(state: core.GrimoireState, channel_id: str) -> str {
+    for c in state.discord_cursors {
+        if c.channel_id == channel_id { return c.message_id.clone() }
+    }
+    ""
+}
+
+priv fn set_cursor(mut state: core.GrimoireState, channel_id: str, message_id: str) {
+    for c in mut state.discord_cursors {
+        if c.channel_id == channel_id {
+            c.message_id = message_id.clone()
+            return
+        }
+    }
+    state.discord_cursors.push(core.ChannelCursor { channel_id: channel_id.clone(), message_id: message_id.clone() })
+}
+
 /// Runs one complete hybrid sync pass and mutates `state` in place.
 pub fn sync_grimoire(
     mut state: core.GrimoireState,
@@ -78,18 +95,20 @@ pub fn sync_grimoire(
 
     // 1. Discord showcase channel poll
     if opts.run_discord && dc_cfg.bot_token.is_some() {
-        let dc_res = try poll_channel(dc_cfg, state.last_discord_message_id)
-        match dc_res {
-            .Ok(res) => {
-                report.discord_messages = res.messages_scanned
-                state.last_discord_message_id = res.newest_message_id
-                for em in res.mentions {
-                    if merge_candidate(mut state.projects, em.owner, em.name, "discord", em.mention, now_epoch) {
-                        report.discord_repos += 1
+        for channel_id in dc_cfg.channel_ids {
+            let dc_res = try poll_channel(dc_cfg, channel_id, cursor_for(state, channel_id))
+            match dc_res {
+                .Ok(res) => {
+                    report.discord_messages += res.messages_scanned
+                    set_cursor(mut state, channel_id, res.newest_message_id)
+                    for em in res.mentions {
+                        if merge_candidate(mut state.projects, em.owner, em.name, "discord", em.mention, now_epoch) {
+                            report.discord_repos += 1
+                        }
                     }
                 }
+                .Err(e) => report.skipped_errors.push("discord channel $channel_id: ${e.describe()}"),
             }
-            .Err(e) => report.skipped_errors.push("discord: ${e.describe()}"),
         }
     }
 

@@ -48,16 +48,27 @@ test "polls discord channel messages offline" {
             .Get,
             .Exact { path: "/api/v10/channels/1585125223873908777/messages" },
             200,
-            r#"[{"id":"500","content":"Look at https://github.com/anomalyco/blood","author":{"username":"abdul"},"timestamp":"2026-12-23T00:00:00Z","embeds":[]}]"#,
+            r#"[{"id":"500","content":"Look at https://github.com/anomalyco/blood","author":{"username":"abdul"},"timestamp":"2026-12-23T00:00:00Z","embeds":[],"reactions":[{"count":4},{"count":3}]}]"#,
         ))
 
     provide { http.Client.Stub(move cfg) } {
         let dc = DiscordConfig { bot_token: .Some("fake-token") }
-        let res = poll_channel(dc, "")?
+        let res = poll_channel(dc, core.DEFAULT_DISCORD_CHANNEL_ID, "")?
         assert res.messages_scanned == 1
         assert res.newest_message_id == "500"
         assert res.mentions.len() == 1
         assert res.mentions[0].full_name == "anomalyco/blood"
+
+        // A later poll rereads the same message and updates its reactions instead of adding a mention.
+        let projects: Vec<core.Project> = []
+        for _ in 0..2 {
+            for em in poll_channel(dc, core.DEFAULT_DISCORD_CHANNEL_ID, "500")?.mentions {
+                merge_candidate(mut projects, em.owner, em.name, "discord", em.mention, 100)
+            }
+        }
+        assert projects.len() == 1
+        assert projects[0].discord_mentions.len() == 1
+        assert projects[0].love() == 7
     }
 }
 

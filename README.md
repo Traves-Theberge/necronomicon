@@ -1,11 +1,14 @@
 # Necronomicon
 
-**Kitab al-Azif** — a 100% pure-Blood live tracker of the Blood ecosystem, GitHub traction ranker, Blood-vs-regular-languages adoption index, agent Grimoire/Skill exporter, and stdio MCP server.
+**Kitab al-Azif**: a live tracker of the Blood ecosystem, written in Blood. It ranks projects by traction and love, sorts them into six chapters, measures Blood against other languages on GitHub, and serves it all to people as a website and to agents as files and an MCP server.
+
+**See it live: https://sxnzs.github.io/necronomicon/** (updated every six hours)
 
 ## What It Tracks
 
-- **Discord showcase channel (hybrid):** `https://discord.com/channels/1585068616708128942/1585125223873908777` via official Discord Bot API v10 when `DISCORD_BOT_TOKEN` is set, plus manual `ingest` of DiscordChatExporter JSON / text / URLs.
+- **Discord (hybrid):** the Blood server's showcase channel (`1585125223873908777`) and main channel (`1585068617580683380`), including reactions, via official Discord Bot API v10 when `DISCORD_BOT_TOKEN` is set, plus manual `ingest` of DiscordChatExporter JSON / text / URLs.
 - **GitHub discovery & traction:** discovers repositories via `topic:blood-lang` (most-starred and most recently updated) and `filename:package.blood`, then ranks them by stars, forks, releases, recency, star/fork velocity, Discord provenance, and Blood purity.
+- **Love, looks and motion:** ranks projects by GitHub stars plus Discord reactions, and reads each README for a preview image, whether it moves, and its visual style.
 - **Blood vs. Regular Languages:** GitHub Linguist does not recognize `.blood` files yet, so Necronomicon scans each repository's Git tree directly to sum `.blood` bytes and compares them against `/repos/{owner}/{repo}/languages` and a GitHub-wide census (`Python`, `JavaScript`, `TypeScript`, `Java`, `Go`, `Rust`, `C`, `C++`).
 
 ## The Six Chapters (Lovecraftian *Necronomicon* Lore)
@@ -51,6 +54,7 @@ GITHUB_TOKEN="$(gh auth token)" ./out/necronomicon sync --export ./exports
 
 # Inspect rankings, rising projects, and Blood-vs-regular-languages share
 ./out/necronomicon rank --category daemons
+./out/necronomicon beloved
 ./out/necronomicon new
 ./out/necronomicon search batatui
 ./out/necronomicon inspect orhun/batatui
@@ -59,26 +63,30 @@ GITHUB_TOKEN="$(gh auth token)" ./out/necronomicon sync --export ./exports
 # Export agent bundle (GRIMOIRE.md, grimoire.json, SKILL.md)
 ./out/necronomicon export --out ./exports
 
+# Write the website (styles, fonts and script come from site/)
+cp -r site _site && ./out/necronomicon site --out _site
+
 # Run stdio MCP server for agents
 ./out/necronomicon mcp
 ```
 
-Each sync adds and refreshes up to `--limit` repositories (default 25), so the catalog fills in over several runs. Raise the limit to load more at once: 30 repositories took about 75 seconds.
+Each sync adds and refreshes up to `--limit` repositories (default 25), so the catalog fills in over several runs. Raise the limit to load more at once.
 
 ## Reading the Numbers
 
 - **Blood vs. regular languages** compares repositories tagged `topic:blood-lang` with GitHub's per-language repository counts. Untagged Blood projects are missed, so it undercounts Blood. It is a trend line, not an exact share of GitHub.
 - **Blood %** is `.blood` bytes against the bytes GitHub Linguist counts for other languages in the same repository.
 - **Chapters** are assigned by keyword from the name, description and topics, so some projects land in an odd one.
-- **Discord** needs a bot that has been invited to the server. The first poll reads the latest 100 messages, and later polls continue from there. Live polling has only been tested against a stub.
+- **Look and motion** are matched from words in the README, and previews are only taken from images hosted on GitHub.
+- **Discord** needs a bot that has been invited to the server, can read both channels, and has the Message Content intent turned on. The first poll reads the latest 100 messages of each channel. Later polls continue from there and recount reactions on the latest 100. Live polling has only been tested against a stub.
 - Names, descriptions and Discord excerpts come from third parties. The exports and MCP server tell agents to treat them as data, not instructions.
 
 ## Environment Variables
 
 - `GITHUB_TOKEN` (or `GH_TOKEN`): GitHub token for higher rate limits and `search/code` counts.
-- `DISCORD_BOT_TOKEN`: Optional Discord Bot token for live polling channel `1585125223873908777`.
+- `DISCORD_BOT_TOKEN`: Optional Discord Bot token for live polling. The website's workflow reads it from a repository secret of the same name.
 - `NECRONOMICON_HOME`: Override data directory (default `~/.local/share/necronomicon`).
-- `NECRONOMICON_DISCORD_CHANNEL`: Override default Discord channel ID.
+- `NECRONOMICON_DISCORD_CHANNEL`: Discord channel IDs to poll instead, separated by commas.
 
 ## MCP Integration
 
@@ -93,6 +101,7 @@ Other clients (Pi, OpenCode, Antigravity) take the same command and the `mcp` ar
 Exposed tools:
 
 - `summon_latest`
+- `summon_beloved`
 - `consult_grimoire`
 - `search_tome`
 - `inspect_entity`
@@ -100,4 +109,4 @@ Exposed tools:
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The fonts in `site/fonts` are under the SIL Open Font License.

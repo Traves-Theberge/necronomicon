@@ -77,3 +77,22 @@ pub fn export_agent_bundle(out_dir: str, state: core.GrimoireState) needs { std.
         _ => fail StoreError { message: "Failed to export agent bundle to $out_dir" }
     }
 }
+
+/// Writes the website's `index.html` and the public agent bundle into `out_dir`.
+/// Discord authors and message text stay out of the public files.
+pub fn export_site(out_dir: str, state: core.GrimoireState) needs { std.sys.Fs } fails { StoreError } {
+    let public_state = state.clone()
+    for p in mut public_state.projects {
+        for m in mut p.discord_mentions {
+            m.author = ""
+            m.excerpt = ""
+        }
+    }
+    export_agent_bundle(out_dir, public_state)?
+    try {
+        let html = core.render_site_html(public_state)
+        std.sys.Fs.write_atomic(std.path.join(out_dir, "index.html"), std.bytes.of_str(html).view_of())?
+    } catch {
+        _ => fail StoreError { message: "Failed to write index.html to $out_dir" }
+    }
+}

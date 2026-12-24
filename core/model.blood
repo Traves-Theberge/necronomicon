@@ -4,6 +4,8 @@ namespace core
 pub const VERSION: str = "0.1.0"
 pub const DEFAULT_DISCORD_GUILD_ID: str = "1585068616708128942"
 pub const DEFAULT_DISCORD_CHANNEL_ID: str = "1585125223873908777"
+/// The server's main channel, polled beside the showcase for project links and reactions.
+pub const GENERAL_DISCORD_CHANNEL_ID: str = "1585068617580683380"
 pub const DEFAULT_DISCORD_CHANNEL_URL: str = "https://discord.com/channels/1585068616708128942/1585125223873908777"
 
 /// Lovecraftian Necronomicon (Kitab al-Azif) chapter classification.
@@ -52,6 +54,13 @@ pub struct DiscordMention {
     pub timestamp: str,
     pub excerpt: str,
     pub url: str,
+    pub reactions: u64 = 0,
+}
+
+/// The newest message already read in one Discord channel.
+pub struct ChannelCursor {
+    pub channel_id: str,
+    pub message_id: str,
 }
 
 /// One tracked Blood ecosystem repository.
@@ -95,6 +104,7 @@ pub struct Project {
     pub score: f64 = 0.0,
     pub lore_rank: LoreRank = .Whisper,
     pub discord_mentions: Vec<DiscordMention> = [],
+    pub visuals: Visuals = Visuals {},
 }
 
 /// Baseline repo/file counts for a regular programming language on GitHub.
@@ -132,7 +142,7 @@ pub struct GrimoireState {
     pub schema_version: u64 = 1,
     pub discord_guild_id: str = DEFAULT_DISCORD_GUILD_ID,
     pub discord_channel_id: str = DEFAULT_DISCORD_CHANNEL_ID,
-    pub last_discord_message_id: str = "",
+    pub discord_cursors: Vec<ChannelCursor> = [],
     pub last_sync_epoch: i64 = 0,
     pub last_sync_at: str = "",
     pub last_census_epoch: i64 = 0,
@@ -465,9 +475,13 @@ pub fn write_project_json(mut w: std.json.Writer, p: Project) {
         w.field_str("timestamp", m.timestamp)
         w.field_str("excerpt", m.excerpt)
         w.field_str("url", m.url)
+        w.field_u64("reactions", m.reactions)
         w.end_object()
     }
     w.end_array()
+    w.field_u64("love", p.love())
+    w.key("visuals")
+    write_visuals_json(mut w, p.visuals)
     w.end_object()
 }
 
@@ -495,6 +509,7 @@ pub fn decode_project_json(v: std.json.Value) -> Project {
                     timestamp: json_str(item, "timestamp", ""),
                     excerpt: json_str(item, "excerpt", ""),
                     url: json_str(item, "url", ""),
+                    reactions: json_u64(item, "reactions", 0),
                 })
             }
         }
@@ -540,6 +555,10 @@ pub fn decode_project_json(v: std.json.Value) -> Project {
         score: json_f64(v, "score", 0.0),
         lore_rank: LoreRank.parse(json_str(v, "lore_rank", "whisper")),
         discord_mentions: mentions,
+        visuals: match v.get_view("visuals") {
+            .Some(vis) => decode_visuals_json(vis),
+            .None => Visuals {},
+        },
     }
 }
 
@@ -621,7 +640,15 @@ pub fn encode_state_json(state: GrimoireState) -> str {
     w.field_u64("schema_version", state.schema_version)
     w.field_str("discord_guild_id", state.discord_guild_id)
     w.field_str("discord_channel_id", state.discord_channel_id)
-    w.field_str("last_discord_message_id", state.last_discord_message_id)
+    w.key("discord_cursors")
+    w.begin_array()
+    for c in state.discord_cursors {
+        w.begin_object()
+        w.field_str("channel_id", c.channel_id)
+        w.field_str("message_id", c.message_id)
+        w.end_object()
+    }
+    w.end_array()
     w.field_i64("last_sync_epoch", state.last_sync_epoch)
     w.field_str("last_sync_at", state.last_sync_at)
     w.field_i64("last_census_epoch", state.last_census_epoch)
@@ -675,11 +702,22 @@ pub fn decode_state_json(text: str) -> GrimoireState fails { std.json.Bad } {
             }
         }
     }
+    let cursors: Vec<ChannelCursor> = []
+    if v.get_view("discord_cursors") is .Some(arr) && arr.is_array() {
+        for i in 0..arr.len() {
+            if arr.at_view(i) is .Some(item) {
+                cursors.push(ChannelCursor {
+                    channel_id: json_str(item, "channel_id", ""),
+                    message_id: json_str(item, "message_id", ""),
+                })
+            }
+        }
+    }
     GrimoireState {
         schema_version: json_u64(v, "schema_version", 1),
         discord_guild_id: json_str(v, "discord_guild_id", DEFAULT_DISCORD_GUILD_ID),
         discord_channel_id: json_str(v, "discord_channel_id", DEFAULT_DISCORD_CHANNEL_ID),
-        last_discord_message_id: json_str(v, "last_discord_message_id", ""),
+        discord_cursors: cursors,
         last_sync_epoch: json_i64(v, "last_sync_epoch", 0),
         last_sync_at: json_str(v, "last_sync_at", ""),
         last_census_epoch: json_i64(v, "last_census_epoch", 0),

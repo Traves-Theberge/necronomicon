@@ -23,15 +23,20 @@ priv fn github_config_from_env() -> net.GitHubConfig needs { std.sys.Env } {
 }
 
 priv fn discord_config_from_env(channel_override: str) -> net.DiscordConfig needs { std.sys.Env } {
-    let ch = if !channel_override.is_empty() {
+    let wanted = if !channel_override.is_empty() {
         channel_override
     } else {
-        std.sys.Env.var("NECRONOMICON_DISCORD_CHANNEL") ?? core.DEFAULT_DISCORD_CHANNEL_ID
+        std.sys.Env.var("NECRONOMICON_DISCORD_CHANNEL") ?? ""
     }
-    net.DiscordConfig {
-        channel_id: ch,
-        bot_token: std.sys.Env.var("DISCORD_BOT_TOKEN"),
+    let cfg = net.DiscordConfig { bot_token: std.sys.Env.var("DISCORD_BOT_TOKEN") }
+    if !wanted.is_empty() {
+        cfg.channel_ids = []
+        for part in std.text.split(wanted, ",") {
+            let id = std.text.trim(part)
+            if !id.is_empty() { cfg.channel_ids.push(id) }
+        }
     }
+    cfg
 }
 
 priv fn help_text() -> str {
@@ -41,16 +46,18 @@ priv fn help_text() -> str {
     out.push("  necronomicon watch [options]       Run sync continuously on an interval\n")
     out.push("  necronomicon ingest <PATH|URL|->   Import Discord JSON export, text, or GitHub URL\n")
     out.push("  necronomicon rank [options]        Show ranked Blood projects\n")
+    out.push("  necronomicon beloved [options]     Show the most loved projects, how they look, and how they move\n")
     out.push("  necronomicon new [options]         Show newly unearthed and rising Blood projects\n")
     out.push("  necronomicon search <QUERY>        Search tracked Blood projects\n")
     out.push("  necronomicon inspect <OWNER/REPO>  Show full dossier for one repository\n")
     out.push("  necronomicon share [options]       Show Blood vs regular languages GitHub report\n")
     out.push("  necronomicon export [--out DIR]    Export GRIMOIRE.md, grimoire.json, and SKILL.md\n")
+    out.push("  necronomicon site --out DIR        Write the website's pages from the tracked projects\n")
     out.push("  necronomicon mcp [--data DIR]      Start stdio MCP server\n\n")
     out.push("Options:\n")
     out.push("  --data DIR               Data directory (default: $$NECRONOMICON_HOME or ~/.local/share/necronomicon)\n")
     out.push("  --export DIR             Also write agent bundle after sync/watch\n")
-    out.push("  --discord-channel ID     Override Discord channel ID\n")
+    out.push("  --discord-channel IDS    Discord channel IDs to poll, separated by commas\n")
     out.push("  --no-discord             Skip Discord Bot API poll\n")
     out.push("  --no-github              Skip GitHub discovery\n")
     out.push("  --no-census              Skip GitHub Blood-vs-regular-languages census\n")
@@ -342,6 +349,36 @@ pub fn run_cli(args: Vec<str>) -> u8
                 }
                 write_stdout(core.render_rank_table(items, title))
             }
+            0
+        }
+        "beloved" => {
+            let state = try { load_state(data_dir)? } catch {
+                e => { eprint_line(e.message); return 1 }
+            }
+            let items = core.beloved_projects(state.projects, limit)
+            if as_json {
+                let w = std.json.Writer.new()
+                w.begin_array()
+                for p in items { core.write_project_json(mut w, p) }
+                w.end_array()
+                write_stdout("${w.finish()}\n")
+            } else {
+                write_stdout(core.render_beloved_table(items))
+            }
+            0
+        }
+        "site" => {
+            if export_dir.is_empty() {
+                eprint_line("usage: necronomicon site --out DIR")
+                return 2
+            }
+            let state = try { load_state(data_dir)? } catch {
+                e => { eprint_line(e.message); return 1 }
+            }
+            try { export_site(export_dir, state)? } catch {
+                e => { eprint_line(e.message); return 1 }
+            }
+            write_stdout("Wrote the site to $export_dir\n")
             0
         }
         "new" => {

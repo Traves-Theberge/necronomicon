@@ -1,0 +1,51 @@
+namespace core
+
+test "picks a moving README preview and reads look and motion" {
+    let readme = "![CI](https://github.com/o/r/actions/workflows/ci.yml/badge.svg)\n<img alt=\"Our logo\" src=\"docs/logo.png\">\n![Still](docs/card.png)\n![A huge eye wakes up in a sea of blood](docs/demo.gif)\nEffects start off with reduced motion."
+    let v = read_visuals("o/r", "Minesweeper", readme, ["docs/logo.png", "docs/card.png", "docs/demo.gif"])
+    assert v.preview_url == "https://raw.githubusercontent.com/o/r/HEAD/docs/demo.gif"
+    assert v.preview_alt == "A huge eye wakes up in a sea of blood"
+    assert v.preview_moves
+    assert v.animation_count == 1
+    assert v.image_count == 2
+    assert join_tags(v.look) == "gothic"
+    assert join_tags(v.motion) == "animated demo, reduced motion"
+}
+
+test "refuses previews from other hosts and paths that do not exist" {
+    let readme = "![a](https://evil.example/x.gif) ![b](docs/missing.png) ![c](../../x.png) ![d](javascript:alert(1)) <img src=\"docs/a.png\" onerror=\"x\">"
+    let v = read_visuals("o/r", "", readme, ["docs/a.png"])
+    assert v.preview_url == "https://raw.githubusercontent.com/o/r/HEAD/docs/a.png"
+    assert read_visuals("o/awesome-r", "", readme, ["docs/a.png"]).preview_url == ""
+    assert read_visuals("o/r", "", "![x](https://evil.example/x.gif", []).preview_url == ""
+}
+
+test "site escapes third-party text and ranks by love" {
+    let state = GrimoireState { last_sync_at: "2026-12-23T18:00:00Z" }
+    let quiet = Project.candidate("a", "quiet", "manual", 1)
+    quiet.stars = 3
+    let loved = Project.candidate("b", "loved", "manual", 1)
+    loved.stars = 2
+    loved.description = "CLI <script>alert('x')</script>"
+    loved.visuals.preview_url = "https://raw.githubusercontent.com/b/loved/HEAD/a.gif"
+    loved.visuals.preview_alt = "\"><img onerror=x>"
+    loved.discord_mentions.push(DiscordMention { message_id: "1", channel_id: "2", author: "someone", timestamp: "", excerpt: "private words", url: "", reactions: 9 })
+    state.projects = [quiet, loved]
+    rank_projects(mut state.projects, 1)
+    assert beloved_projects(state.projects, 1)[0].full_name == "b/loved"
+    let html = render_site_html(state)
+    assert !html.contains("<script>alert")
+    assert !html.contains("<img onerror")
+    assert html.contains("2 stars and 9 reactions")
+    assert !html.contains("private words")
+}
+
+test "specimens are stable, differ by name, and stay on the canvas" {
+    let a = specimen_svg("orhun/batatui")
+    assert a == specimen_svg("orhun/batatui")
+    assert a != specimen_svg("rvcas/spatter")
+    for i in 0..60 {
+        let svg = specimen_svg("owner/project-$i")
+        assert !svg.contains("M-") && !svg.contains("M32 ") && !svg.contains("M33 ")
+    }
+}

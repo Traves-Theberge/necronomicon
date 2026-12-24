@@ -5,7 +5,7 @@ namespace net
 pub struct DiscordConfig {
     pub api_base: str = "https://discord.com/api/v10",
     pub guild_id: str = core.DEFAULT_DISCORD_GUILD_ID,
-    pub channel_id: str = core.DEFAULT_DISCORD_CHANNEL_ID,
+    pub channel_ids: Vec<str> = [core.DEFAULT_DISCORD_CHANNEL_ID, core.GENERAL_DISCORD_CHANNEL_ID],
     pub bot_token: Option<str> = .None,
     pub max_pages: u64 = 5,
 }
@@ -23,9 +23,10 @@ priv fn snowflake_gt(a: str, b: str) -> bool {
     std.text.cmp(a, b) == .Greater
 }
 
-/// Polls Discord channel messages after `after_message_id`.
+/// Polls one Discord channel for messages after `after_message_id`, then rereads the latest page so
+/// reactions added to recent messages since the last poll are counted.
 /// Returns an empty result cleanly when `bot_token` is unset (hybrid mode).
-pub fn poll_channel(cfg: DiscordConfig, after_message_id: str) -> DiscordPollResult
+pub fn poll_channel(cfg: DiscordConfig, channel_id: str, after_message_id: str) -> DiscordPollResult
     needs { http.Client } fails { NetError } {
     let .Some(token) = cfg.bot_token else {
         return DiscordPollResult { mentions: [], newest_message_id: after_message_id.clone(), messages_scanned: 0 }
@@ -38,12 +39,14 @@ pub fn poll_channel(cfg: DiscordConfig, after_message_id: str) -> DiscordPollRes
     let newest = after_message_id.clone()
     let scanned = 0u64
 
-    for _page in 0..cfg.max_pages {
+    let rereading = false
+    for page in 0..cfg.max_pages + 1 {
+        if page == cfg.max_pages { rereading = true }
         let query = "limit=100"
-        if !cursor.is_empty() {
+        if !rereading && !cursor.is_empty() {
             query.push("&after=$cursor")
         }
-        let url = "${cfg.api_base}/channels/${cfg.channel_id}/messages?$query"
+        let url = "${cfg.api_base}/channels/$channel_id/messages?$query"
         let req = http.ClientRequest.get(url)
         let req = try {
             let r1 = req.with_header("Authorization", "Bot $token")?
@@ -67,8 +70,8 @@ pub fn poll_channel(cfg: DiscordConfig, after_message_id: str) -> DiscordPollRes
         let arr = try { std.json.Value.parse(body)? } catch {
             _ => fail .Parse { message: "Malformed JSON from Discord API" }
         }
-        if !arr.is_array() || arr.len() == 0 { break }
-        scanned += arr.len()
+        if !arr.is_array() { break }
+        if !rereading { scanned += arr.len() }
 
         let page_newest = cursor.clone()
         for i in 0..arr.len() {
@@ -79,15 +82,15 @@ pub fn poll_channel(cfg: DiscordConfig, after_message_id: str) -> DiscordPollRes
             }
         }
         let extracted = try {
-            core.extract_from_discord_json(body, cfg.guild_id, cfg.channel_id)?
+            core.extract_from_discord_json(body, cfg.guild_id, channel_id)?
         } catch {
             std.json.Bad { .. } => fail .Parse { message: "Malformed Discord message payload" },
         }
         for em in move extracted {
             mentions.push(move em)
         }
-        if arr.len() < 100 || page_newest == cursor { break }
-        cursor = page_newest
+        if rereading || cursor.is_empty() { break }
+        if arr.len() < 100 || page_newest == cursor { rereading = true } else { cursor = page_newest }
     }
 
     DiscordPollResult {

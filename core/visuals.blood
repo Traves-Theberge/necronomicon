@@ -1,0 +1,297 @@
+// Reads how a project looks and moves from its README and file list.
+namespace core
+
+/// What a project looks like: its best preview image, media counts, and style and motion tags.
+pub struct Visuals {
+    pub preview_url: str = "",
+    pub preview_alt: str = "",
+    pub preview_moves: bool = false,
+    pub image_count: u64 = 0,
+    pub animation_count: u64 = 0,
+    pub look: Vec<str> = [],
+    pub motion: Vec<str> = [],
+}
+
+struct ReadmeImage {
+    at: u64,
+    src: str,
+    alt: str,
+}
+
+const RAW_HOST: str = "https://raw.githubusercontent.com/"
+
+fn path_extension(path: str) -> str {
+    let low = ascii_lower(path)
+    for ext in ["gif", "png", "jpg", "jpeg", "webp", "avif", "svg", "mp4", "webm", "cast"] {
+        if low.ends_with(".$ext") { return ext.clone() }
+    }
+    ""
+}
+
+/// True for image, animation, and terminal recording files.
+pub fn is_media_path(path: str) -> bool {
+    !path_extension(path).is_empty()
+}
+
+fn is_moving_extension(ext: str) -> bool {
+    ext == "gif" || ext == "mp4" || ext == "webm" || ext == "cast"
+}
+
+fn contains_any(text: str, needles: [str]) -> bool {
+    for n in needles {
+        if text.contains(n) { return true }
+    }
+    false
+}
+
+/// Ranks an image as a preview: 3 for a GIF, 2 for a picture, 1 for an SVG, 0 for badges and logos.
+fn preview_rank(url: str) -> u64 {
+    let low = ascii_lower(url)
+    if contains_any(low, ["badge", "/workflows/", "logo", "icon", "wordmark", "lockup", "avatar", "/mark."]) { return 0 }
+    match path_extension(low) {
+        "gif" => 3,
+        "svg" => 1,
+        "mp4" | "webm" | "cast" => 0,
+        _ => 2,
+    }
+}
+
+fn find_or_end(text: str, needle: str, from: u64) -> u64 {
+    let found: Option<u64> = try std.text.find_from(text, needle, from)
+    found ?? text.len()
+}
+
+fn html_attribute(tag: str, name: str) -> str {
+    for quote in ["\"", "'"] {
+        let open = " $name=$quote"
+        let at = find_or_end(tag, open, 0)
+        if at < tag.len() {
+            let start = at + open.len()
+            let raw = tag[start..find_or_end(tag, quote, start)].clone()
+            return std.text.replace(std.text.replace(raw, "&quot;", "\""), "&amp;", "&")
+        }
+    }
+    ""
+}
+
+fn readme_images(readme: str) -> Vec<ReadmeImage> {
+    let out: Vec<ReadmeImage> = []
+    let n = readme.len()
+    let pos = 0u64
+    loop {
+        let at = find_or_end(readme, "![", pos)
+        if at >= n { break }
+        let mid = find_or_end(readme, "](", at)
+        if mid >= n { break }
+        let end = find_or_end(readme, ")", mid)
+        let target = readme[mid + 2..end].clone()
+        let space = find_or_end(target, " ", 0)
+        out.push(ReadmeImage { at, src: target[0..space].clone(), alt: readme[at + 2..mid].clone() })
+        pos = mid + 2
+    }
+    pos = 0
+    loop {
+        let at = find_or_end(readme, "<img", pos)
+        if at >= n { break }
+        let end = find_or_end(readme, ">", at)
+        let tag = std.text.replace(readme[at..end].clone(), "\n", " ")
+        out.push(ReadmeImage { at, src: html_attribute(tag, "src"), alt: html_attribute(tag, "alt") })
+        pos = end
+    }
+    out.sort_by(|a: ReadmeImage, b: ReadmeImage| {
+        if a.at < b.at { return .Less }
+        if a.at > b.at { return .Greater }
+        .Equal
+    })
+    out
+}
+
+fn is_safe_url(url: str) -> bool {
+    for i in 0..url.len() {
+        let b = url.byte(i)
+        let word = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+        if !word && b != '-' && b != '.' && b != '_' && b != '~' && b != '/' && b != '%' && b != '+' && b != '@' && b != ':' && b != '=' {
+            return false
+        }
+    }
+    true
+}
+
+/// Resolves a README image to a GitHub-hosted URL. Images on other hosts are refused, so showing a
+/// preview never sends a visitor to a third party.
+fn resolve_image_url(src: str, full_name: str, media_paths: Vec<str>) -> Option<str> {
+    let query = find_or_end(src, "?", 0)
+    let clean = std.text.replace(src[0..query].clone(), " ", "%20")
+    if !is_safe_url(clean) || clean.contains("..") { return .None }
+    if clean.starts_with(RAW_HOST) || clean.starts_with("https://github.com/user-attachments/assets/") || clean.starts_with("https://user-images.githubusercontent.com/") {
+        return .Some(clean)
+    }
+    for kind in ["blob", "raw"] {
+        let prefix = "https://github.com/$full_name/$kind/"
+        if clean.starts_with(prefix) {
+            return .Some("$RAW_HOST$full_name/${clean[prefix.len()..]}")
+        }
+    }
+    if clean.contains(":") { return .None }
+    let path = clean.clone()
+    if path.starts_with("./") { path = path[2..].clone() }
+    if path.starts_with("/") { path = path[1..].clone() }
+    for known in media_paths {
+        if known == path { return .Some("$RAW_HOST$full_name/HEAD/$path") }
+    }
+    .None
+}
+
+fn tag_when(mut tags: Vec<str>, text: str, tag: str, keywords: [str]) {
+    for kw in keywords {
+        if contains_keyword(text, kw) {
+            tags.push(tag.clone())
+            return
+        }
+    }
+}
+
+/// Builds the visual profile of `full_name` from its README, description, and media file paths.
+pub fn read_visuals(full_name: str, description: str, readme: str, media_paths: Vec<str>) -> Visuals {
+    let v = Visuals {}
+    for path in media_paths {
+        if is_moving_extension(path_extension(path)) { v.animation_count += 1 } else { v.image_count += 1 }
+    }
+
+    // An awesome list shows and describes other people's projects, not its own look.
+    if contains_any(ascii_lower(full_name), ["/awesome"]) { return v }
+
+    let words = ascii_lower("$description\n$readme")
+    let best = 0u64
+    for img in readme_images(readme) {
+        if resolve_image_url(img.src, full_name, media_paths) is .Some(url) {
+            let rank = preview_rank(url)
+            if rank > best {
+                best = rank
+                v.preview_url = url
+                v.preview_alt = std.text.trim(img.alt)
+            }
+        }
+    }
+    if best == 0 {
+        // No usable README image: fall back to a file that names itself as a preview.
+        for path in media_paths {
+            let low = ascii_lower(path)
+            if is_safe_url(path) && contains_any(low, ["demo", "screenshot", "preview", "hero", "banner", "social", "og."]) {
+                let rank = preview_rank(low)
+                if rank > best {
+                    best = rank
+                    v.preview_url = "$RAW_HOST$full_name/HEAD/$path"
+                }
+            }
+        }
+    }
+    v.preview_moves = path_extension(v.preview_url) == "gif"
+
+    tag_when(mut v.look, words, "terminal", ["tui", "terminal ui", "terminal user interface", "batatui"])
+    tag_when(mut v.look, words, "pixel art", ["pixel art", "pixel-art", "pixel-grid", "pixelated"])
+    tag_when(mut v.look, words, "dithered", ["dither"])
+    tag_when(mut v.look, words, "gothic", ["gothic", "vampire", "transylvania", "night of the hunt", "sea of blood"])
+    tag_when(mut v.look, words, "3D", ["path tracer", "ray tracing", "3d"])
+    tag_when(mut v.look, words, "painted", ["painted", "watercolor"])
+    tag_when(mut v.look, words, "glass", ["liquid glass", "frosted glass"])
+    tag_when(mut v.look, words, "charts", ["chart types", "charts"])
+    tag_when(mut v.look, words, "themes", ["themes", "theme preset", "palettes", "dark mode"])
+
+    refresh_motion_tags(mut v, words)
+    v
+}
+
+fn refresh_motion_tags(mut v: Visuals, words: str) {
+    v.motion = []
+    if v.preview_moves || v.animation_count > 0 { v.motion.push("animated demo") }
+    tag_when(mut v.motion, words, "animation", ["animation", "animated", "animates"])
+    tag_when(mut v.motion, words, "easing", ["easing", "eased"])
+    tag_when(mut v.motion, words, "springs", ["damped spring", "spring physics"])
+    tag_when(mut v.motion, words, "shaders", ["shader"])
+    tag_when(mut v.motion, words, "particles", ["particle"])
+    tag_when(mut v.motion, words, "reduced motion", ["reduced motion", "reduced-motion"])
+}
+
+/// Marks the preview as moving, for formats whose file name does not say so.
+pub fn Visuals.mark_moving(mut v: Visuals) {
+    v.preview_moves = true
+    if v.motion.is_empty() || v.motion[0] != "animated demo" {
+        let tags: Vec<str> = ["animated demo"]
+        for t in v.motion { tags.push(t.clone()) }
+        v.motion = tags
+    }
+}
+
+/// True when `head`, the first bytes of a file, is an animated WebP.
+pub fn is_animated_webp(head: [u8]) -> bool {
+    head.len() > 20 && head[12] == 'V' && head[13] == 'P' && head[14] == '8' && head[15] == 'X' && (head[20] / 2) % 2 == 1
+}
+
+/// Reactions on every Discord message that mentioned `p`.
+pub fn Project.reactions(p: Project) -> u64 {
+    let total = 0u64
+    for m in p.discord_mentions { total += m.reactions }
+    total
+}
+
+/// How loved `p` is: GitHub stars plus Discord reactions.
+pub fn Project.love(p: Project) -> u64 {
+    p.stars + p.reactions()
+}
+
+/// Projects people love most, best first. Projects nobody has starred or reacted to are left out.
+pub fn beloved_projects(projects: Vec<Project>, limit: u64) -> Vec<Project> {
+    let out: Vec<Project> = []
+    for p in projects {
+        if p.love() > 0 { out.push(p.clone()) }
+    }
+    out.sort_by(|a: Project, b: Project| {
+        if a.love() > b.love() { return .Less }
+        if a.love() < b.love() { return .Greater }
+        if a.score > b.score { return .Less }
+        if a.score < b.score { return .Greater }
+        std.text.cmp(a.full_name, b.full_name)
+    })
+    if limit == 0 || out.len() <= limit { return out }
+    out.slice(0, limit)
+}
+
+pub fn join_tags(tags: Vec<str>) -> str {
+    let out = ""
+    for i in 0..tags.len() {
+        if i > 0 { out.push(", ") }
+        out.push(tags[i])
+    }
+    out
+}
+
+pub fn write_visuals_json(mut w: std.json.Writer, v: Visuals) {
+    w.begin_object()
+    w.field_str("preview_url", v.preview_url)
+    w.field_str("preview_alt", v.preview_alt)
+    w.field_bool("preview_moves", v.preview_moves)
+    w.field_u64("image_count", v.image_count)
+    w.field_u64("animation_count", v.animation_count)
+    w.key("look")
+    w.begin_array()
+    for t in v.look { w.str(t) }
+    w.end_array()
+    w.key("motion")
+    w.begin_array()
+    for t in v.motion { w.str(t) }
+    w.end_array()
+    w.end_object()
+}
+
+pub fn decode_visuals_json(v: std.json.Value) -> Visuals {
+    Visuals {
+        preview_url: json_str(v, "preview_url", ""),
+        preview_alt: json_str(v, "preview_alt", ""),
+        preview_moves: json_bool(v, "preview_moves", false),
+        image_count: json_u64(v, "image_count", 0),
+        animation_count: json_u64(v, "animation_count", 0),
+        look: json_str_vec(v, "look"),
+        motion: json_str_vec(v, "motion"),
+    }
+}

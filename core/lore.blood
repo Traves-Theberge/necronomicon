@@ -62,7 +62,7 @@ priv fn is_word_byte(b: u8) -> bool {
 /// True when `kw` starts a word in the lowercase `haystack`. Keywords of up to four bytes must be
 /// the whole word (an `s` plural is allowed), so "ai" skips "painted" and "spec" skips "special".
 /// Longer keywords also match as a prefix, so "parse" finds "parser".
-priv fn contains_keyword(haystack: str, kw: str) -> bool {
+fn contains_keyword(haystack: str, kw: str) -> bool {
     let n = haystack.len()
     let pos = 0u64
     loop {

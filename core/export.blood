@@ -86,6 +86,18 @@ pub fn render_grimoire_md(state: GrimoireState) -> str {
         out.push("\n")
     }
 
+    let beloved = beloved_projects(state.projects, 12)
+    if !beloved.is_empty() {
+        out.push("## Most Beloved\n\nRanked by GitHub stars plus Discord reactions.\n\n")
+        out.push("| Project | Stars | Reactions | Look | Motion | Preview |\n")
+        out.push("| --- | ---: | ---: | --- | --- | --- |\n")
+        for p in beloved {
+            let preview = if p.visuals.preview_url.is_empty() { "-" } else { "[image](${p.visuals.preview_url})" }
+            out.push("| [${p.full_name}](${p.html_url}) | ${format_u64_commas(p.stars)} | ${p.reactions()} | ${clean_summary(join_tags(p.visuals.look), 80)} | ${clean_summary(join_tags(p.visuals.motion), 80)} | $preview |\n")
+        }
+        out.push("\n")
+    }
+
     out.push("## The Six Chapters of Al Azif\n\n")
     for cat in Category.all() {
         let items = search_projects(state.projects, "", .Some(cat), false, 0)
@@ -107,7 +119,7 @@ pub fn render_grimoire_md(state: GrimoireState) -> str {
     out.push("## Using With Agents\n\n")
     out.push("- Refresh index: `necronomicon sync`\n")
     out.push("- Blood vs regular languages: `necronomicon share`\n")
-    out.push("- Query live over MCP: `necronomicon mcp` (tools: `summon_latest`, `consult_grimoire`, `search_tome`, `inspect_entity`, `blood_share`)\n")
+    out.push("- Query live over MCP: `necronomicon mcp` (tools: `summon_latest`, `summon_beloved`, `consult_grimoire`, `search_tome`, `inspect_entity`, `blood_share`)\n")
     out
 }
 
@@ -123,12 +135,14 @@ pub fn render_agent_skill_md() -> str {
     out.push("## MCP Tools (`necronomicon mcp`)\n\n")
     out.push("- `summon_latest`: newly unearthed and rising Blood repositories.\n")
     out.push("- `consult_grimoire`: ranked Blood projects overall or filtered by chapter (`daemons`, `spells`, `charms`, `gates`, `relics`, `tomes`).\n")
+    out.push("- `summon_beloved`: the most loved projects, how they look and move, and a preview image for each.\n")
     out.push("- `search_tome`: search repositories by name, description, or topic.\n")
     out.push("- `inspect_entity`: full dossier for a single `owner/repo` including Blood vs regular language bytes and Discord mentions.\n")
     out.push("- `blood_share`: GitHub Blood-vs-regular-languages census and catalog purity breakdown.\n\n")
     out.push("## CLI Commands\n\n")
     out.push("- `necronomicon sync` — poll Discord and GitHub, rank projects, update Blood share census.\n")
     out.push("- `necronomicon rank [--category CAT] [--pure-only] [--limit N]` — show ranked table.\n")
+    out.push("- `necronomicon beloved [--limit N]` — show the most loved projects with their look and motion.\n")
     out.push("- `necronomicon new [--limit N]` — show newly discovered and rising projects.\n")
     out.push("- `necronomicon share` — show Blood vs regular languages report.\n")
     out.push("- `necronomicon export [--out DIR]` — write `GRIMOIRE.md`, `grimoire.json`, and `SKILL.md`.\n")
@@ -184,6 +198,24 @@ pub fn render_rank_table(projects: Vec<Project>, title: str) -> str {
         if !p.description.is_empty() {
             out.push("     ${clean_summary(p.description, 96)}\n")
         }
+    }
+    out
+}
+
+/// Renders the most loved projects with how they look and move.
+pub fn render_beloved_table(projects: Vec<Project>) -> str {
+    let out = "Most Beloved (${projects.len()} projects, by GitHub stars plus Discord reactions)\n"
+    if projects.is_empty() {
+        out.push("  (none)\n")
+        return out
+    }
+    for i in 0..projects.len() {
+        let p = projects[i]
+        out.push("  ${i + 1}. ${p.full_name}  stars=${format_u64_commas(p.stars)}  reactions=${p.reactions()}\n")
+        if !p.visuals.look.is_empty() { out.push("     look:    ${join_tags(p.visuals.look)}\n") }
+        if !p.visuals.motion.is_empty() { out.push("     motion:  ${join_tags(p.visuals.motion)}\n") }
+        if !p.visuals.preview_alt.is_empty() { out.push("     shows:   ${clean_summary(p.visuals.preview_alt, 160)}\n") }
+        if !p.visuals.preview_url.is_empty() { out.push("     preview: ${p.visuals.preview_url}\n") }
     }
     out
 }
