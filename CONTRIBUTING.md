@@ -37,4 +37,11 @@ Maintainers only. Set `VERSION` in `core/model.blood` and merge it, then push a 
 git tag v0.1.0 && git push origin v0.1.0
 ```
 
-The `Release` workflow builds for Linux, Mac and Windows, checks that each build answers, and publishes the downloads. A new version of Blood needs new checksums in both workflows.
+The `Release` workflow builds for Linux, Mac and Windows, checks that each build answers, and publishes the downloads and the Docker image `ghcr.io/sxnzs/necronomicon`.
+
+After the first release:
+
+- Check that `docker pull ghcr.io/sxnzs/necronomicon` works without signing in. GitHub may start the package as private; if so, make it public in the package's settings.
+- Set `RELEASE_IS_OUT` in `core/api.blood` to true and remove the note under "Downloads" in the README, so people are sent to the downloads and the published image. In the README, also change the Docker commands to that image.
+
+A new version of Blood needs a new version and checksums in both workflows and the `Dockerfile`, and `BLOOD_VERSION` in `core/api.blood`.

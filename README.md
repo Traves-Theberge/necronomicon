@@ -24,7 +24,50 @@
 
 ## Install
 
-Download the newest build for your computer. It needs nothing else installed.
+Use Docker on any computer. Without it, Necronomicon runs on Linux (x86-64 and ARM64), Macs with Apple silicon, and Windows 10 or 11 (x86-64).
+
+### With Docker
+
+This works the same on Linux, Mac (Intel too) and Windows, and needs nothing but [Docker](https://docs.docker.com/get-started/get-docker/):
+
+```sh
+docker build -t necronomicon https://github.com/sxnzs/necronomicon.git
+docker run --rm necronomicon --help
+```
+
+To open the website, API and MCP server at http://127.0.0.1:8787:
+
+```sh
+docker run --rm --init -p 127.0.0.1:8787:8787 necronomicon serve --remote --bind-all
+```
+
+`--bind-all` lets Docker reach the program. The `127.0.0.1` in `-p` keeps other computers out.
+
+### From source
+
+Install the [Blood toolchain](https://github.com/anomalyco/blood#get-started) v0.0.21 and what it needs:
+
+| System | Also needs |
+|---|---|
+| Linux | Clang 16 or newer, such as `sudo apt install clang lld` on Ubuntu 24.04 |
+| Mac | `xcode-select --install` |
+| Windows | `winget install LLVM.LLVM`, and `winget install Microsoft.VisualStudio.2022.BuildTools --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"` |
+
+Then build it:
+
+```sh
+git clone https://github.com/sxnzs/necronomicon.git
+cd necronomicon
+blood build app.main --release -o out/necronomicon
+```
+
+On Windows, end the last line with `-o out/necronomicon.exe`, and write `.\out\necronomicon.exe` in the commands below.
+
+The commands below use `./out/necronomicon`. With a download, use `./necronomicon`.
+
+### Downloads
+
+No release is out yet, so these links do not work until the first one. Download the newest build for your computer. It needs nothing else installed. A release also publishes the Docker image `ghcr.io/sxnzs/necronomicon`, so you can use that name and skip `docker build`.
 
 | Computer | Download |
 |---|---|
@@ -48,19 +91,7 @@ cd necronomicon-windows-x86_64
 .\necronomicon.exe serve --remote
 ```
 
-If there is no release yet, build it yourself as shown below.
-
 The builds are not signed. On a Mac, download with `curl` as above, because macOS blocks unsigned programs that a browser downloaded. Each release lists its checksums in `SHA256SUMS.txt`.
-
-To build it yourself, install the [Blood toolchain](https://github.com/anomalyco/blood#get-started) v0.0.21. Linux and Windows also need Clang 16 or newer, and a Mac needs the Xcode Command Line Tools.
-
-```sh
-git clone https://github.com/sxnzs/necronomicon.git
-cd necronomicon
-blood build app.main --release -o out/necronomicon
-```
-
-The commands below use `./out/necronomicon`. With a download, use `./necronomicon`.
 
 ## Checks
 
@@ -139,20 +170,46 @@ All of this is plain files on GitHub Pages, rewritten every six hours, so no ser
 
 ## MCP Integration
 
-Add the binary as a stdio MCP server. `--remote` reads the published index, so there is nothing to sync. For Claude Code:
+[Install Necronomicon](#install), then add it to your agent, which starts it by itself. It reads the published index, so there is nothing to sync.
+
+**Claude Code**, with one of these. `--scope user` makes the tools work in all your projects.
 
 ```sh
-claude mcp add necronomicon -- "$PWD/necronomicon" mcp --remote       # in the folder of a download
-claude mcp add necronomicon -- "$PWD/out/necronomicon" mcp --remote   # after building it yourself
+claude mcp add --scope user necronomicon '--' docker run -i --rm necronomicon          # with Docker
+claude mcp add --scope user necronomicon -- "$PWD/necronomicon" mcp --remote           # in the folder of a download
+claude mcp add --scope user necronomicon -- "$PWD/out/necronomicon" mcp --remote       # after building it yourself
 ```
 
-Leave out `--remote` to use your own data, after running `sync` once. To connect to a running `necronomicon serve` instead:
+On Windows, in PowerShell:
+
+```powershell
+claude mcp add --scope user necronomicon '--' "$PWD\out\necronomicon.exe" mcp --remote
+```
+
+**Other agents**, such as Cursor and Claude Desktop, take this in their MCP settings. VS Code calls the outer key `servers`.
+
+```json
+{
+  "mcpServers": {
+    "necronomicon": {
+      "command": "docker",
+      "args": ["run", "-i", "--rm", "necronomicon"]
+    }
+  }
+}
+```
+
+Without Docker, set `command` to the program's full path and `args` to `["mcp", "--remote"]`. On Windows, double the backslashes in the path.
+
+**Check it:** restart your agent. `claude mcp list` should show `necronomicon` as connected. Then ask for something, such as "find me a Blood library for parsing JSON".
+
+Without Docker, leave out `--remote` to use your own data, after running `sync` once. To connect to a running `necronomicon serve` instead:
 
 ```sh
-claude mcp add --transport http necronomicon http://127.0.0.1:8787/mcp
+claude mcp add --scope user --transport http necronomicon http://127.0.0.1:8787/mcp
 ```
 
-Other clients (Pi, OpenCode, Antigravity) take the same command and arguments. The server speaks MCP 2026-07-28, 2025-11-25 and 2025-06-18.
+The server speaks MCP 2026-07-28, 2025-11-25 and 2025-06-18.
 
 Exposed tools:
 

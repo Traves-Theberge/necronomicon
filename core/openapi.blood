@@ -34,7 +34,7 @@ const OPENAPI_TEMPLATE: str = r##"{
       "name": "bulk",
       "summary": "Bulk download",
       "description": "The whole index in one file."
-    }
+    }__SEARCHTAG__
   ],
   "paths": {
     "/api/v1/words/{word}.json": {
@@ -70,7 +70,7 @@ const OPENAPI_TEMPLATE: str = r##"{
             }
           },
           "404": {
-            "description": "No project has this word. Try another word for the same thing, or its singular.",
+            "description": "No project has this word. Try another word for the same thing.",
             "content": {
               "__ERRTYPE__": {
                 "schema": __ERRSCHEMA__
@@ -519,11 +519,13 @@ __LIVE__    "/api/v1/adoption.json": {
                   ],
                   "properties": {
                     "language": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "Language name as GitHub writes it."
                     },
                     "bytes": {
                       "type": "integer",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "Bytes of code in this language."
                     }
                   }
                 }
@@ -647,7 +649,7 @@ __LIVE__    "/api/v1/adoption.json": {
               "null"
             ],
             "minimum": 0,
-            "description": "Pass as `offset` to a search on a running server to read the next page. Null when there is no more."
+            "description": "Pass it as `offset` to the same search to read the next page. Null when there is no more. Only search takes `offset`."
           },
           "hint": {
             "type": [
@@ -1000,10 +1002,10 @@ const OPENAPI_LIVE_PATHS: str = r##"    "/api/v1/search": {
       "get": {
         "operationId": "searchProjects",
         "tags": [
-          "projects"
+          "search"
         ],
         "summary": "Search projects",
-        "description": "Finds projects by what they do. Start here. Every word of `q` must appear in the name, topics, description or category, in any order and any ending. The closest match comes first.",
+        "description": "Finds projects by what they do, with several words and filters at once. Every word of `q` must appear in the name, topics, description or category, in any order and any ending. The closest match comes first.",
         "parameters": [
           {
             "name": "q",
@@ -1111,7 +1113,7 @@ const OPENAPI_LIVE_PATHS: str = r##"    "/api/v1/search": {
       "get": {
         "operationId": "compareProjects",
         "tags": [
-          "projects"
+          "search"
         ],
         "summary": "Compare projects",
         "description": "The full records of 2 to 5 projects in one answer, in the order you asked. Use it to choose between search results.",
@@ -1156,6 +1158,13 @@ const OPENAPI_LIVE_PATHS: str = r##"    "/api/v1/search": {
     },
 "##
 
+const OPENAPI_SEARCH_TAG: str = r##",
+    {
+      "name": "search",
+      "summary": "Search and compare",
+      "description": "Combine words and filters, or put projects side by side. Only a running server answers these."
+    }"##
+
 const OPENAPI_DOWN: str = r##",
           "503": {
             "$ref": "#/components/responses/Unavailable"
@@ -1185,10 +1194,11 @@ pub fn render_openapi_json(base_url: str, live: bool) -> str {
     } else {
         "To find a library, open `/api/v1/words/{word}.json` with one word for what you need, such as `json`, and keep the projects whose `category` is `charms`. To see every library, read `/api/v1/libraries.json`."
     })
-    t = std.text.replace(t, "__LISTS__", if live { "To find something specific, `/api/v1/search` is far smaller." } else { "To find something specific, `/api/v1/words/{word}.json` is far smaller." })
+    t = std.text.replace(t, "__LISTS__", "To find something specific, `/api/v1/words/{word}.json` is far smaller.")
     t = std.text.replace(t, "__DOWN__", if live { OPENAPI_DOWN } else { "" })
     t = std.text.replace(t, "__UNAVAILABLE__", if live { OPENAPI_UNAVAILABLE } else { "" })
-    t = std.text.replace(t, "__WORDS__", if live { "To combine words or filter, use `/api/v1/search`." } else { "To combine words, open one file for each and keep the projects in both." })
+    t = std.text.replace(t, "__SEARCHTAG__", if live { OPENAPI_SEARCH_TAG } else { "" })
+    t = std.text.replace(t, "__WORDS__", if live { "A running server can also combine words and filters, with `/api/v1/search`." } else { "To combine words, open one file for each and keep the projects in both." })
     t = std.text.replace(t, "__ERRTYPE__", if live { "application/problem+json" } else { "text/html" })
     t = std.text.replace(t, "__ERRSCHEMA__", if live { "{\"$$ref\": \"#/components/schemas/Problem\"}" } else { "{\"type\": \"string\"}" })
     t = std.text.replace(t, "__ERRORS__", if live {

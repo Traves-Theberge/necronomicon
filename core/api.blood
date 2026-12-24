@@ -3,6 +3,13 @@ namespace core
 
 /// Where the public website and its JSON files are published, without a trailing slash.
 pub const PUBLISHED_URL: str = "https://sxnzs.github.io/necronomicon"
+/// The Blood version this project builds with, as in the workflows.
+pub const BLOOD_VERSION: str = "0.0.21"
+
+/// Set this to true once a release is out. Until then the API page leads with building from source.
+pub const RELEASE_IS_OUT: bool = false
+/// The image the release workflow publishes. Until a release is out, people build their own.
+pub const DOCKER_IMAGE: str = "ghcr.io/sxnzs/necronomicon"
 pub const DOWNLOADS_URL: str = "https://github.com/sxnzs/necronomicon/releases/latest"
 
 /// The bulk export that `--remote` reads.
