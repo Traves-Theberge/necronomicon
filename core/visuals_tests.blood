@@ -41,6 +41,17 @@ test "site escapes third-party text and ranks by love" {
     assert !html.contains("private words")
 }
 
+test "a trace of Blood found by code search does not count as beloved" {
+    let big = Project.candidate("big", "app", "github-code", 1)
+    big.stars = 11_000
+    big.purity = .BloodTouched
+    assert !big.belongs()
+    assert beloved_projects([big], 0).is_empty()
+    let tagged = Project.candidate("a", "tool", "github-topic", 1)
+    tagged.purity = .BloodTouched
+    assert tagged.belongs()
+}
+
 test "specimens are stable, differ by name, and stay on the canvas" {
     let a = specimen_svg("orhun/batatui")
     assert a == specimen_svg("orhun/batatui")

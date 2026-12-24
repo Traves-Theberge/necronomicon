@@ -240,11 +240,21 @@ pub fn Project.love(p: Project) -> u64 {
     p.stars + p.reactions()
 }
 
+/// False for a repository that only code search found and that holds just a trace of Blood, such as a
+/// large project with one Blood example. Its stars say nothing about Blood.
+pub fn Project.belongs(p: Project) -> bool {
+    if p.purity != .BloodTouched { return true }
+    for s in p.sources {
+        if s != "github-code" { return true }
+    }
+    false
+}
+
 /// Projects people love most, best first. Projects nobody has starred or reacted to are left out.
 pub fn beloved_projects(projects: Vec<Project>, limit: u64) -> Vec<Project> {
     let out: Vec<Project> = []
     for p in projects {
-        if p.love() > 0 { out.push(p.clone()) }
+        if p.love() > 0 && p.belongs() { out.push(p.clone()) }
     }
     out.sort_by(|a: Project, b: Project| {
         if a.love() > b.love() { return .Less }
