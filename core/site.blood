@@ -4,7 +4,7 @@ namespace core
 const SITE_URL: str = "https://sxnzs.github.io/necronomicon/"
 const REPO_URL: str = "https://github.com/sxnzs/necronomicon"
 const TILE_SUMMARY: u64 = 130
-/// A longer name is set smaller on its spine.
+/// A longer name is set smaller on its spine and its nameplate.
 const SPINE_NAME: u64 = 14
 
 /// Escapes text for HTML content and quoted attributes.
@@ -39,7 +39,7 @@ fn push_head(mut out: str) {
     out.push("<meta name=\"theme-color\" content=\"#0d0910\">\n<link rel=\"canonical\" href=\"$SITE_URL\">\n")
     out.push("<meta property=\"og:title\" content=\"Necronomicon\">\n<meta property=\"og:description\" content=\"The most loved projects written in Blood, how they look, and how they move.\">\n<meta property=\"og:url\" content=\"$SITE_URL\">\n")
     out.push("<link rel=\"icon\" href=\"favicon.svg\">\n<link rel=\"preload\" href=\"fonts/jacquard-24.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>\n")
-    out.push("<link rel=\"stylesheet\" href=\"style.css\">\n<link rel=\"modulepreload\" href=\"scene.js\">\n<script type=\"module\" src=\"swarm.js\"></script>\n<script type=\"module\" src=\"library.js\"></script>\n</head>\n")
+    out.push("<link rel=\"stylesheet\" href=\"style.css\">\n<link rel=\"modulepreload\" href=\"scene.js\">\n<script type=\"module\" src=\"swarm.js\"></script>\n<script type=\"module\" src=\"wall.js\"></script>\n<script type=\"module\" src=\"library.js\"></script>\n</head>\n")
 }
 
 fn push_hero(mut out: str, state: GrimoireState) {
@@ -71,26 +71,23 @@ fn push_picture(mut out: str, p: Project) {
     out.push("<img src=\"${html_escape(v.preview_url)}\" alt=\"${html_escape(alt)}\" loading=\"lazy\" decoding=\"async\" referrerpolicy=\"no-referrer\"></picture>")
 }
 
+/// One framed picture on the wall. The large and wide frames show the description; CSS hides it on the rest.
 fn push_plate(mut out: str, p: Project) {
-    let v = p.visuals
-    out.push("<li class=\"plate ${p.category.slug()}\"><a href=\"${project_link(p)}\">")
+    out.push("<li class=\"plate ${p.category.slug()}${if p.name.len() > SPINE_NAME { " long" } else { "" }}\"><a href=\"${project_link(p)}\">")
     push_picture(mut out, p)
-    out.push("<h3>${html_escape(p.name)}</h3></a>\n")
+    out.push("<div class=\"caption\"><h3>${html_escape(p.name)}</h3>\n")
     out.push("<p class=\"love\">${plural(p.stars, "star", "stars")}")
     if p.reactions() > 0 { out.push(" and ${plural(p.reactions(), "reaction", "reactions")}") }
     out.push(" <span class=\"quiet\">by ${html_escape(p.owner)}</span></p>\n")
-    out.push("<p>${html_escape(clean_summary(p.description, 180))}</p>\n")
-    if !v.look.is_empty() || !v.motion.is_empty() {
-        out.push("<dl>")
-        if !v.look.is_empty() { out.push("<div><dt>Look</dt><dd>${html_escape(join_tags(v.look))}</dd></div>") }
-        if !v.motion.is_empty() { out.push("<div><dt>Motion</dt><dd>${html_escape(join_tags(v.motion))}</dd></div>") }
-        out.push("</dl>\n")
-    }
-    out.push("</li>\n")
+    let about = clean_summary(p.description, 110)
+    // Some projects have only a dash for a description.
+    if about.len() > 1 { out.push("<p class=\"about\">${html_escape(about)}</p>\n") }
+    out.push("</div></a></li>\n")
 }
 
 fn push_beloved(mut out: str, state: GrimoireState) {
-    out.push("<section id=\"beloved\">\n<h2>The most loved</h2>\n<p class=\"intro\">Ranked by GitHub stars plus Discord reactions. The pictures are the projects' own.</p>\n<ol class=\"plates\">\n")
+    out.push("<section id=\"beloved\">\n<div class=\"wall-head\">\n<div><h2>The most loved</h2>\n<p class=\"intro\">Ranked by GitHub stars plus Discord reactions.</p></div>\n")
+    out.push("<p class=\"ways\"><a class=\"enter\" href=\"#library\">Search all ${plural(state.projects.len(), "project", "projects")}</a><button class=\"turn\" type=\"button\" value=\"-1\" aria-label=\"Previous pictures\" hidden></button><button class=\"turn\" type=\"button\" value=\"1\" aria-label=\"More pictures\" hidden></button></p>\n</div>\n<ol class=\"plates\">\n")
     let shown = 0u64
     for p in beloved_projects(state.projects, 0) {
         if p.visuals.preview_url.is_empty() || p.category == .Tomes { continue }
