@@ -43,7 +43,8 @@ fn push_head(mut out: str) {
 fn push_hero(mut out: str, state: GrimoireState) {
     out.push("<header class=\"hero\" id=\"top\">\n<canvas id=\"swarm\" aria-hidden=\"true\"></canvas>\n<div class=\"hero-text\">\n")
     out.push("<h1>Necronomicon</h1>\n<p class=\"lead\">A living index of projects written in <a href=\"https://blood-lang.org\">Blood</a>. Each insect is one of them, and the biggest are the most loved.</p>\n")
-    out.push("<p class=\"synced\">${plural(state.projects.len(), "project", "projects")}, last updated <time datetime=\"${html_escape(state.last_sync_at)}\">${html_escape(short_time(state.last_sync_at))}</time></p>\n</div>\n")
+    out.push("<p class=\"synced\">${plural(state.projects.len(), "project", "projects")}, last updated <time datetime=\"${html_escape(state.last_sync_at)}\">${html_escape(short_time(state.last_sync_at))}</time></p>\n")
+    out.push("<nav class=\"doors\" aria-label=\"For programs and agents\"><a href=\"api/\">Public API</a> <a href=\"openapi.json\">OpenAPI spec</a> <a href=\"api/#mcp\">Connect over MCP</a></nav>\n</div>\n")
     out.push("<nav class=\"chapters\" aria-label=\"Chapters\">\n")
     for c in Category.all() {
         let count = search_projects(state.projects, "", .Some(c), false, 0).len()
