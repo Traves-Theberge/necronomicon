@@ -135,7 +135,7 @@ Exposed tools:
 - `summon_latest`: list new and rising projects
 - `summon_beloved`: list the most popular projects and how they look
 - `blood_share`: compare Blood with other languages on GitHub
-- `get_skill`: get the guide to all of these
+- `get_skill`: teach an agent to use all of these
 
 Searching matches every word, in any order and ending. `search_tome` and `consult_grimoire` filter by category, license, stars, releases and share of Blood.
 

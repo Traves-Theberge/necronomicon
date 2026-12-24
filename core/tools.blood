@@ -58,8 +58,8 @@ pub fn agent_tools() -> Vec<AgentTool> {
         AgentTool {
             name: "get_skill",
             title: "Learn to use Necronomicon",
-            brief: "Gives this `SKILL.md` guide.",
-            description: "Get the SKILL.md guide to this server: how to pick a Blood library, what each tool and category is for, and what to watch out for. Call it once if you are new here. It can also be saved as a skill.",
+            brief: "Teaches an agent to use Necronomicon: the steps for picking a library, what each tool and category is for, and what the answers mean. Call it first. The answer is a `SKILL.md` file, so it can also be saved as a skill.",
+            description: "Get the guide to this server, as a SKILL.md file: the steps for picking and adding a Blood library, what each tool and category is for, and what the fields in the answers mean. Use this first, once per session, if you have not already loaded the necronomicon skill. It takes no arguments and works even when the index is down. To keep it for later sessions, save the text as a skill. Next: search_tome.",
         },
     ]
 }
