@@ -112,6 +112,10 @@ Exposed tools:
 
 Anyone can add a project, fix a chapter or change the code. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Thanks
+
+[shuv](https://github.com/shuv1337) gathered a list of 750 Blood projects and shared it. Most of the repositories in `seeds.txt` come from it.
+
 ## License
 
 [MIT](LICENSE). The fonts in `site/fonts` are under the SIL Open Font License.

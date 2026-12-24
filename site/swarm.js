@@ -147,7 +147,7 @@ function layout() {
     const r = a.querySelector(".nest").getBoundingClientRect();
     const n = { x: r.left - box.left, y: r.top - box.top, w: r.width, h: r.height, hue: getComputedStyle(document.getElementById(a.dataset.chapter)).getPropertyValue("--hue").trim() };
     const group = bugs.filter((b) => b.chapter === a.dataset.chapter);
-    for (const sizes of [[4, 2, 1], [3, 1.5, 1], [2, 1, 0.75], [2, 1, 0.5], [1.5, 0.75, 0.5]]) if (seat(group, n, sizes)) break;
+    for (const sizes of [[4, 2, 1], [3, 1.5, 1], [2, 1, 0.75], [2, 1, 0.5], [1.5, 0.75, 0.5], [1.5, 0.5, 0.375], [1, 0.375, 0.3]]) if (seat(group, n, sizes)) break;
     return n;
   });
 }
