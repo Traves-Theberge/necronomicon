@@ -41,14 +41,16 @@ test "site escapes third-party text and ranks by love" {
     assert !html.contains("private words")
 }
 
-test "a trace of Blood found by code search does not count as beloved" {
+test "a mostly foreign repository found by code search does not count as beloved" {
     let big = Project.candidate("big", "app", "github-code", 1)
     big.stars = 11_000
-    big.purity = .BloodTouched
+    big.blood_ratio = 0.13
     assert !big.belongs()
-    assert beloved_projects([big], 0).is_empty()
+    assert beloved_projects([big.clone()], 0).is_empty()
+    big.blood_ratio = 0.43
+    assert big.belongs()
     let tagged = Project.candidate("a", "tool", "github-topic", 1)
-    tagged.purity = .BloodTouched
+    tagged.blood_ratio = 0.13
     assert tagged.belongs()
 }
 

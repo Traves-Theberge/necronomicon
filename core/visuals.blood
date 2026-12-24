@@ -240,10 +240,13 @@ pub fn Project.love(p: Project) -> u64 {
     p.stars + p.reactions()
 }
 
-/// False for a repository that only code search found and that holds just a trace of Blood, such as a
+/// Blood share a repository needs when nobody tagged or listed it as a Blood project.
+const UNTAGGED_MIN_BLOOD: f64 = 0.4
+
+/// False for a repository that only code search found and that is mostly something else, such as a
 /// large project with one Blood example. Its stars say nothing about Blood.
 pub fn Project.belongs(p: Project) -> bool {
-    if p.purity != .BloodTouched { return true }
+    if p.blood_ratio >= UNTAGGED_MIN_BLOOD { return true }
     for s in p.sources {
         if s != "github-code" { return true }
     }
