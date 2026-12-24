@@ -28,7 +28,7 @@ test "renders grimoire markdown, skill, and share report" {
     assert md.contains("NECRONOMICON")
     assert md.contains("orhun/batatui")
     assert md.contains("Blood vs. Regular Languages")
-    assert md.contains("Gates & Thresholds")
+    assert md.contains("Interfaces & Networking")
 
     let skill = render_agent_skill_md()
     assert skill.contains("name: necronomicon")

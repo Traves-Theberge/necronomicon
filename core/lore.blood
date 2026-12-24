@@ -31,8 +31,20 @@ pub fn Category.parse(s: str) -> Option<Category> {
     }
 }
 
-/// Human-readable chapter title.
+/// Plain chapter title that says what is inside.
 pub fn Category.title(c: Category) -> str {
+    match c {
+        .Daemons => "Agents & Services",
+        .Spells => "Command-line Tools",
+        .Charms => "Libraries",
+        .Gates => "Interfaces & Networking",
+        .Relics => "Systems & Games",
+        .Tomes => "Guides & Lists",
+    }
+}
+
+/// The chapter's name in the Necronomicon.
+pub fn Category.lore_name(c: Category) -> str {
     match c {
         .Daemons => "Daemons & Outer Entities",
         .Spells => "Incantations & Spells",

@@ -11,16 +11,16 @@
 - **Love, looks and motion:** ranks projects by GitHub stars plus Discord reactions, and reads each README for a preview image, whether it moves, and its visual style.
 - **Blood vs. Regular Languages:** GitHub Linguist does not recognize `.blood` files yet, so Necronomicon scans each repository's Git tree directly to sum `.blood` bytes and compares them against `/repos/{owner}/{repo}/languages` and a GitHub-wide census (`Python`, `JavaScript`, `TypeScript`, `Java`, `Go`, `Rust`, `C`, `C++`).
 
-## The Six Chapters (Lovecraftian *Necronomicon* Lore)
+## The Six Chapters
 
-| Chapter | Slug | Contents |
-| --- | --- | --- |
-| Daemons & Outer Entities | `daemons` | AI agents, MCP servers, daemons, bots, databases, runtimes |
-| Incantations & Spells | `spells` | CLIs, utilities, linters, formatters, workflows, automation |
-| Charms, Seals & Wards | `charms` | Libraries, SDKs, codecs, parsers, crypto/auth, verification kits |
-| Gates & Thresholds | `gates` | TUIs, UIs, terminals, HTTP/RPC/QUIC, networking, editors, LSPs |
-| Relics & Strange Instruments | `relics` | Compilers, VMs, OS/hardware, GPU, shaders, audio, engines, games |
-| Tomes & Chronicles | `tomes` | Guides, awesome lists, specs, benchmarks, examples, research |
+| Chapter | Lore name | Slug | Contents |
+| --- | --- | --- | --- |
+| Agents & Services | Daemons & Outer Entities | `daemons` | AI agents, MCP servers, daemons, bots, databases, runtimes |
+| Command-line Tools | Incantations & Spells | `spells` | CLIs, utilities, linters, formatters, workflows, automation |
+| Libraries | Charms, Seals & Wards | `charms` | Libraries, SDKs, codecs, parsers, crypto/auth, verification kits |
+| Interfaces & Networking | Gates & Thresholds | `gates` | TUIs, UIs, terminals, HTTP/RPC/QUIC, networking, editors, LSPs |
+| Systems & Games | Relics & Strange Instruments | `relics` | Compilers, VMs, OS/hardware, GPU, shaders, audio, engines, games |
+| Guides & Lists | Tomes & Chronicles | `tomes` | Guides, awesome lists, specs, benchmarks, examples, research |
 
 ## Install
 
@@ -75,7 +75,7 @@ Each sync adds and refreshes up to `--limit` repositories (default 25), so the c
 ## Reading the Numbers
 
 - **Blood vs. regular languages** compares repositories tagged `topic:blood-lang` with GitHub's per-language repository counts. Untagged Blood projects are missed, so it undercounts Blood. It is a trend line, not an exact share of GitHub.
-- **The website** finds repos tagged `blood-lang`, plus the ones listed in `seeds.txt`, because GitHub refuses code search in its hosted run. To add a project, tag it `blood-lang` or add its link to `seeds.txt`.
+- **The website** finds repos tagged `blood-lang`, the ones listed in `seeds.txt`, and whatever GitHub code search returns in its hosted run, which varies. Repos that only code search found must be at least 40% Blood.
 - **Blood %** is `.blood` bytes against the bytes GitHub Linguist counts for other languages in the same repository.
 - **Chapters** are assigned by keyword from the name, description and topics, so some projects land in an odd one.
 - **Look and motion** are matched from words in the README, and previews are only taken from images hosted on GitHub.
@@ -107,6 +107,10 @@ Exposed tools:
 - `search_tome`
 - `inspect_entity`
 - `blood_share`
+
+## Contributing
+
+Anyone can add a project, fix a chapter or change the code. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
