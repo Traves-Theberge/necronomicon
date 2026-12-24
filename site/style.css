@@ -101,70 +101,124 @@ dl div { display: flex; gap: 0.6rem; }
 dt { color: var(--quiet); min-width: 3.5rem; }
 dd { margin: 0; }
 
-/* The library: one long bookcase. Every row is --row tall, so the painted boards line up with the books. */
+/* The library: one framed bookcase, with the search in its top beam. Every row is --row tall, so the painted boards line up with the books. */
 #library { padding: 0 0 clamp(4rem, 8vw, 7rem); }
 #library > h2, #library > .intro { margin-left: var(--gutter); margin-right: var(--gutter); }
-.shelves { --row: 18rem; --board: 1.5rem; position: relative; list-style: none; margin: 2.5rem 0 0; padding: 0 var(--gutter); display: flex; flex-wrap: wrap; column-gap: 1px; border-top: var(--board) solid #2a1811; box-shadow: inset 0 1.6rem 1.6rem -1rem #000, 0 2rem 3rem -1rem #000;
+.case { --row: 22rem; --board: 2.4rem; --post: clamp(0.7rem, 1.9vw, 1.9rem); --gilt: #a67c3d; --oak: url(grain.png) 0 0 / 64rem 5rem, #1f1113;
+  position: relative; margin: clamp(7rem, 11vw, 10rem) max(0rem, calc(var(--gutter) - var(--post) - 1rem)) 0; padding: 0 var(--post);
+  /* Each post is a bundle of slim gilded columns, ringed at every shelf. */
+  background: url(collar.svg) 0 calc(100% - 2.6rem) / var(--post) var(--row) repeat-y, url(collar.svg) 100% calc(100% - 2.6rem) / var(--post) var(--row) repeat-y, linear-gradient(90deg, #000 0 1px, #ffffff1c 0 3px, #0000 0 30%, var(--gilt) 0 calc(30% + 1px), #0008 0 45%, #ffffff14 0 calc(45% + 2px), #0000 0 75%, var(--gilt) 0 calc(75% + 1px), #000c) 0 0 / var(--post) 100% no-repeat, linear-gradient(-90deg, #000 0 1px, #ffffff1c 0 3px, #0000 0 30%, var(--gilt) 0 calc(30% + 1px), #0008 0 45%, #ffffff14 0 calc(45% + 2px), #0000 0 75%, var(--gilt) 0 calc(75% + 1px), #000c) 100% 0 / var(--post) 100% no-repeat, #1f1113; box-shadow: 0 0 0 1px #050203, 0 2.5rem 4rem -1rem #000, 0 0 7rem #5a0e1740; }
+/* A carved crest between two spires. */
+.case::before { content: ""; position: absolute; left: calc(-0.4 * var(--post)); right: calc(-0.4 * var(--post)); bottom: 100%; height: clamp(5.5rem, 9.5vw, 8.75rem); padding: 0 clamp(1.4rem, 2.4vw, 2.3rem); pointer-events: none; background: url(gable.svg) 50% 100% / auto 100% no-repeat, url(spire.svg) 0 100% / auto 100% no-repeat, url(spire.svg) 100% 100% / auto 100% no-repeat, url(crest.svg) 50% 100% / 2.8rem 3.5rem repeat-x content-box; }
+/* The plinth, and a plain cornice when there is no search to hold. */
+.case::after, .finder[hidden]::before { content: ""; display: block !important; height: 2.6rem; margin: 0 calc(-1 * var(--post)); border-top: 1px solid var(--gilt); background: linear-gradient(#ffffff14, #0000 3px 60%, #000c), url(frieze.svg) 50% 50% / 2.76rem 2.3rem repeat-x, var(--oak); }
+.finder[hidden] { display: block !important; }
+.finder[hidden] > * { display: none; }
+.shelves, #no-match { min-height: calc(var(--row) + 3.9rem); margin: 0; padding: 3.9rem 1rem 0; box-shadow: inset 0 2rem 2rem -1rem #000, inset 0 0 4rem #000c;
   background:
-    linear-gradient(90deg, #000c, #0000 9% 91%, #000c),
-    repeating-linear-gradient(#0000 0 calc(var(--row) - var(--board)), #8a5636 0 calc(var(--row) - var(--board) + 1px), #4c2c1d 0 calc(var(--row) - var(--board) + 5px), #2f1a12 0 calc(var(--row) - 5px), #110807 0 var(--row)),
-    repeating-linear-gradient(#000 0, #0000 2.6rem calc(var(--row) - var(--board)), #000 0 var(--row)),
-    repeating-linear-gradient(90deg, #1b0f0c 0 7.4rem, #0c0605 0 calc(7.4rem + 2px), #170c0a 0 13.1rem, #0a0504 0 calc(13.1rem + 2px)); }
+    linear-gradient(90deg, #000b, #0000 9% 91%, #000b),
+    repeating-linear-gradient(#0000 0 calc(var(--row) - var(--board)), var(--gilt) 0 calc(var(--row) - var(--board) + 1px), #3a2226 0 calc(var(--row) - var(--board) + 4px), #1d1013 0 calc(var(--row) - 6px), #a67c3d77 0 calc(var(--row) - 5px), #070304 0 var(--row)) 0 3.9rem,
+    url(tracery.svg) 50% 3.9rem / 10rem var(--row); }
+/* Carved arches stand in front of the books, and an iron rod with its chains runs under them. */
+.shelves::before { content: ""; position: absolute; inset: 3.9rem 0 0; z-index: 1; pointer-events: none; background: url(valance.svg) 50% 0 / 10rem var(--row), url(rail.svg) 50% 0 / 5rem var(--row); }
+.shelves { position: relative; list-style: none; display: flex; flex-wrap: wrap; align-content: flex-start; column-gap: 1px; }
+#no-match { display: grid; place-items: center; text-align: center; font-size: 1.5rem; text-shadow: 0 0 0.8rem #000, 0 0 0.4rem #000; }
+/* What stands at the end of the last shelf. */
+.prop { order: 9999; height: var(--row); padding-bottom: var(--board); display: flex; align-items: flex-end; pointer-events: none; }
+.prop::before { content: ""; display: block; background: 0 100% / contain no-repeat; }
+.skull { margin-left: 1rem; }
+.skull::before { width: 12.5rem; height: 15rem; background-image: url(skull.svg); }
+.candles { position: relative; margin-left: 0; }
+.candles::before { width: 7.5rem; height: 8.75rem; background-image: url(candles.svg); }
+.candles::after { content: ""; position: absolute; left: 50%; bottom: 1rem; width: 24rem; height: 18rem; translate: -50% 0; background: radial-gradient(closest-side, #ff9a3d3d, #ff7a2d14 55%, #0000); animation: candle 3.7s ease-in-out infinite; }
 /* Candlelight. Only its opacity moves, so the compositor does all the work. */
 .shelves::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(26rem 15rem at 22% 9rem, #ff9a3d2e, #0000), radial-gradient(30rem 17rem at 71% 27rem, #ff8a3d26, #0000), radial-gradient(28rem 16rem at 34% 63rem, #ff9a3d26, #0000), radial-gradient(30rem 16rem at 82% 81rem, #ff8a3d22, #0000), radial-gradient(28rem 16rem at 16% 117rem, #ff9a3d22, #0000); will-change: opacity; animation: candle 5.3s ease-in-out infinite; }
 @keyframes candle { 0%, 100% { opacity: 0.85; } 13% { opacity: 1; } 21% { opacity: 0.74; } 34% { opacity: 0.96; } 52% { opacity: 0.8; } 61% { opacity: 1; } 78% { opacity: 0.7; } 88% { opacity: 0.94; } }
 .book, .placard { height: var(--row); padding-bottom: var(--board); display: flex; align-items: flex-end; }
-.book a { --cover: color-mix(in oklab, var(--hue) 34%, #0d0608); --trim: color-mix(in srgb, var(--hue) 70%, #0000); display: flex; align-items: center; justify-content: center; width: 2.6rem; height: 58%; padding: 2.1rem 0 1.6rem; color: var(--bone); text-decoration: none; border-radius: 5px 5px 1px 1px / 9px 9px 1px 1px; transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
-  background:
-    linear-gradient(#0000 0.9rem, var(--trim) 0 calc(0.9rem + 1px), #0000 0 1.25rem, var(--trim) 0 calc(1.25rem + 1px), #0000 0 calc(100% - 1.05rem), var(--trim) 0 calc(100% - 1.05rem + 1px), #0000 0 calc(100% - 0.7rem), var(--trim) 0 calc(100% - 0.7rem + 1px), #0000 0),
-    linear-gradient(90deg, #000b, #ffffff14 14%, #ffffff38 30%, #ffffff0a 46%, #0003 72%, #000c),
-    linear-gradient(#ffffff1f, #0000 6px 82%, #0007),
-    var(--cover); box-shadow: 3px 0 5px -2px #000c; }
-.book span { writing-mode: vertical-rl; max-height: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 400 1.35rem/1 "Jacquard 24", serif; text-shadow: 0 1px 0 #0009; }
-.book a:hover { transform: translateY(-1.1rem) scale(1.03); --trim: var(--tallow); }
-.size2 a { height: 68%; }
-.size3 a { height: 78%; width: 2.9rem; }
-.size4 a { height: 88%; width: 3.3rem; }
-.size5 a { height: 96%; width: 3.9rem; }
-.size4 a, .size5 a { --trim: var(--tallow); color: #ffd489; }
-.size4 span { font-size: 1.7rem; }
-.size5 span { font-size: 2.1rem; }
-.cloth1 a { --cover: color-mix(in oklab, var(--hue) 22%, #0d0608); }
-.cloth2 a { --cover: color-mix(in oklab, var(--hue) 44%, #0d0608); }
-.cloth3 a { --cover: color-mix(in oklab, var(--hue) 26%, #24160d); width: 2.2rem; }
-.placard { padding-left: 0.6rem; padding-right: 0.6rem; }
+/* A spine is cloth under leather grain, rounded by its light. ::before is the binding at its two ends, a little wider than the spine so the cords stand proud; the title fills the width between. */
+.book a { --cover: color-mix(in oklab, var(--hue) 26%, #0c0507); --width: 2.75rem; position: relative; display: flex; align-items: center; justify-content: center; width: var(--width); height: 66%; padding: 1.8rem 0 2.8rem; text-decoration: none; border-radius: 5px 5px 1px 1px / 7px 7px 1px 1px; transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+  background: linear-gradient(90deg, #000d, #0000 7%, #ffffff14 9%, #0002 12%, #0000 20%, #ffffff2b 33%, #0000 52%, #0006 78%, #ffffff0d 92%, #000d 95%), linear-gradient(#ffffff1c, #0000 5px 85%, #0009), var(--tooling, linear-gradient(#0000, #0000)), url(grain.png), var(--cover); box-shadow: 3px 0 6px -2px #000; }
+.book a::before { content: ""; position: absolute; inset: 0 -1px; border: solid #0000; border-width: 34px 0 48px; border-image: url(calf.svg) 34 0 48 / 34px 0 48px; }
+.book a::after { content: ""; position: absolute; left: 50%; bottom: 0.575rem; width: 0.875rem; height: 0.875rem; translate: -50% 0; background: #c99a50; mask: url(sigils.svg) var(--sigil, 0%) 0 / auto 100% no-repeat; }
+.book span { writing-mode: vertical-rl; max-height: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 700 1.1875rem/var(--width) Alegreya, Georgia, serif; letter-spacing: 0.01em; color: #f3dfb9; text-shadow: 0 1px 2px #000, 0 0 5px #000a; }
+.book.long span { font-size: 1.0625rem; letter-spacing: 0; }
+.book a:hover { transform: translateY(-1rem); --cover: color-mix(in oklab, var(--hue) 46%, #0c0507); }
+/* Four bindings: calf on raised cords, blind-tooled lozenges, half leather with a lace edge, and a monk's binding laced on bare hemp. */
+.cloth1 a { --cover: color-mix(in oklab, var(--hue) 17%, #0c0507); --sigil: 33.3%; --tooling: url(lattice.svg) 50% 0; }
+.cloth1 a::before { border-image-source: url(tooled.svg); }
+.cloth2 a { --cover: color-mix(in oklab, var(--hue) 36%, #0c0507); --sigil: 66.6%; }
+.cloth2 a::before { border-image-source: url(half.svg); }
+.cloth3 a { --cover: color-mix(in oklab, var(--hue) 14%, #24160e); --sigil: 100%; --width: 2.5rem; }
+.cloth3 a::before { border-image-source: url(laced.svg); }
+.size2 a { height: 70%; }
+.size3 a { height: 75%; --width: 3rem; }
+.size4 a { height: 80%; --width: 3.4rem; }
+.size5 a { height: 84%; --width: 4rem; }
+/* The most loved wear riveted brass, and a garnet. */
+.size4 a, .size5 a { padding: 2.3rem 0 2.1rem; }
+.size4 a::before, .size5 a::before { inset: 0; border-width: 40px 0; border-image: url(brass.svg) 40 0 / 40px 0; }
+.size4 a::after, .size5 a::after { bottom: 0.4rem; background: #2c1706; }
+.size4 span, .size5 span { color: #ffdc9c; }
+.size4 span { font-size: 1.4375rem; }
+.size5 span { font-size: 1.75rem; }
+.size4.long span { font-size: 1.1875rem; }
+.size5.long span { font-size: 1.375rem; }
+/* Each chapter opens with its own insect under glass, and its name on the plate of the stand. */
+.placard { padding-left: 0.5rem; padding-right: 0.6rem; }
 .placard:first-child { padding-left: 0; }
-.placard span { width: 8rem; height: 74%; display: flex; align-items: center; justify-content: center; text-align: center; padding: 3.4rem 0.5rem 0.8rem; color: color-mix(in srgb, var(--hue) 70%, var(--bone)); font: 400 1.6rem/1 "Jacquard 24", serif; background: radial-gradient(circle at 50% 62%, color-mix(in srgb, var(--hue) 42%, #0d0608), color-mix(in srgb, var(--hue) 13%, #0d0608) 72%); mask: url(arch.svg) center / 100% 100% no-repeat; }
+.jar { --size: 1rem; position: relative; display: block; width: calc(8 * var(--size)); height: calc(15 * var(--size)); background: radial-gradient(closest-side, color-mix(in srgb, var(--hue) 62%, #0000), color-mix(in srgb, var(--hue) 20%, #0000) 55%, #0000) 50% 32% / 130% 66% no-repeat; }
+.jar::after { content: ""; position: absolute; inset: 0; background: url(jar.svg) 0 0 / 100% 100%; }
+.jar .specimen { position: absolute; left: 14%; top: 18%; width: 72%; height: 34%; padding: 0; animation: hover 4.6s ease-in-out infinite alternate; }
+.jar b { position: absolute; z-index: 1; left: 12%; right: 12%; top: 73.2%; height: 16.2%; display: grid; place-items: center; text-align: center; color: color-mix(in srgb, var(--hue) 45%, var(--bone)); font: 400 calc(1.2 * var(--size))/0.92 "Jacquard 24", serif; }
+@keyframes hover { from { transform: translateY(-3%); } to { transform: translateY(7%); } }
 
-/* With few books left they turn to show their covers. */
-.cover { display: none; }
-.open .book a { width: 13rem; height: 92%; padding: 2.1rem 1rem 1.6rem 1.4rem; align-items: stretch; }
-.open .book a > span:first-child { display: none; }
-.open .book .cover { display: flex; flex-direction: column; gap: 0.6rem; width: 100%; writing-mode: horizontal-tb; white-space: normal; font: 1.0625rem/1.3 Alegreya, Georgia, serif; }
-.cover b { font: 400 1.9rem/0.95 "Jacquard 24", serif; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; flex: none; }
-.open .book .cover span { writing-mode: horizontal-tb; white-space: normal; font: inherit; color: var(--bone); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow-wrap: anywhere; }
-.cover mark { background: none; color: var(--tallow); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.15em; }
-.open { column-gap: 0.75rem; }
 .leaving { position: absolute; pointer-events: none; }
 
-.finder { margin: 1.75rem var(--gutter) 0; }
-.finder .ask { display: block; font-size: 1.375rem; }
-.finder input[type="search"] { width: min(100%, 34rem); margin-top: 0.5rem; padding: 0.7rem 1rem; font: inherit; font-size: 1.375rem; color: var(--bone); background: var(--clot); border: 1px solid var(--quiet); border-radius: 0; }
-.finder fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 1rem 0 0; padding: 0; border: 0; }
-.finder legend { float: left; min-width: 4.5rem; padding: 0; color: var(--quiet); }
-.finder fieldset label { position: relative; cursor: pointer; }
-.finder input[type="radio"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.finder label > span { display: block; padding: 0.2rem 0.8rem; background: var(--clot); border: 1px solid var(--iron); }
-.finder label:hover > span { border-color: var(--quiet); }
-.finder :checked + span { border-color: var(--tallow); color: var(--tallow); }
-.finder :focus-visible + span { outline: 3px solid var(--tallow); outline-offset: 4px; }
-.finder .count { color: var(--quiet); font-variant-numeric: lining-nums tabular-nums; }
-.finder .bare:not(:has(:checked)) > span { color: var(--quiet); border-style: dashed; }
-#found { margin: 1.25rem 0 0; }
-#found a { margin: 0 0.75rem; }
-#no-match { margin: 1.25rem var(--gutter) 0; }
-.clear { padding: 0; font: inherit; color: inherit; background: none; border: 0; text-decoration: underline; text-decoration-color: var(--quiet); text-decoration-thickness: 1px; text-underline-offset: 0.18em; cursor: pointer; }
+/* The search, carved into the beam. Its filters are words in a sentence. */
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.beam { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; margin: 0 calc(-1 * var(--post)); padding: 1.25rem calc(var(--post) + 1rem) 1.35rem; border: solid var(--gilt); border-width: 1px 0; background: linear-gradient(#ffffff1a, #0000 3px 70%, #000b), radial-gradient(60% 160% at 50% 0, #6a1a2255, #0000), var(--oak); box-shadow: inset 0 5px 0 -4px #a67c3d66, inset 0 -5px 0 -4px #a67c3d66; }
+.slot { flex: 0 1 36rem; display: flex; align-items: center; gap: 0.75rem; min-width: 0; padding-right: 1rem; background: radial-gradient(80% 200% at 50% 120%, #4a101a88, #0000), #080305; border: 1px solid var(--gilt); outline: 1px solid #a67c3d55; outline-offset: 3px; box-shadow: inset 0 3px 10px #000; }
+.slot:focus-within { outline: 3px solid var(--tallow); outline-offset: 2px; }
+.slot input { flex: 1; min-width: 0; padding: 0.6rem 0 0.6rem 1.1rem; font: inherit; font-size: 1.5rem; line-height: 1.3; color: var(--bone); background: none; border: 0; outline: 0; appearance: none; }
+.slot input::placeholder { color: var(--quiet); opacity: 1; }
+.slot input::-webkit-search-cancel-button { display: none; }
+.slot kbd { padding: 0 0.5rem; font: inherit; font-size: 1rem; color: var(--quiet); border: 1px solid var(--iron); }
+.slot input:not(:placeholder-shown) ~ kbd, .slot:has(.clear:not([hidden])) kbd { display: none; }
+@media (hover: none) { .slot kbd { display: none; } }
+.clear { padding: 0.25rem 0; font: inherit; color: var(--bone); background: none; border: 0; text-decoration: underline; text-decoration-color: var(--quiet); text-decoration-thickness: 1px; text-underline-offset: 0.18em; cursor: pointer; }
 .clear:hover { text-decoration-color: var(--tallow); }
+.say { --quiet: #d3bfb0; margin: 0; font-size: 1.25rem; color: var(--quiet); }
+.say b { font-weight: 400; color: var(--tallow); }
+.say select { field-sizing: content; max-width: 100%; margin: 0; padding: 0.1rem 1.1rem 0.1rem 0; font: inherit; color: var(--bone); border: 0; border-bottom: 1px solid var(--tallow); border-radius: 0; appearance: none; cursor: pointer; background: linear-gradient(45deg, #0000 50%, var(--tallow) 0) calc(100% - 0.35rem) 55% / 0.32rem 0.32rem no-repeat, linear-gradient(-45deg, #0000 50%, var(--tallow) 0) calc(100% - 0.03rem) 55% / 0.32rem 0.32rem no-repeat; }
+.say option { color: var(--bone); background: var(--clot); }
+.say .next { margin-left: 0.75rem; }
+
+/* Chapters hang from the beam as ribbons. The chosen one hangs lower. */
+.ribbons { position: relative; z-index: 1; display: flex; gap: 0.5rem; height: 3.6rem; margin: 0 0 -3.6rem; padding: 0 1rem; min-width: 0; border: 0; overflow-x: auto; scrollbar-width: none; pointer-events: none; }
+.ribbons .all { --hue: #c9a58a; }
+.ribbons label { position: relative; flex: none; height: 2.75rem; pointer-events: auto; cursor: pointer; transition: height 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.ribbons label > span { display: block; height: 100%; padding: 0.35rem 0.9rem 0; font-size: 1.0625rem; line-height: 1.3; white-space: nowrap; color: var(--bone); background: linear-gradient(#000a, #0000 0.6rem), linear-gradient(90deg, #0000 4px, #c9994f99 0 5px, #0000 0 calc(100% - 5px), #c9994f99 0 calc(100% - 4px), #0000 0), color-mix(in oklab, var(--hue) 34%, #0c0507); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 0.6rem), 0 100%); }
+.ribbons input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.ribbons label:hover { height: 3.1rem; }
+.ribbons label:has(:checked) { height: 3.5rem; }
+.ribbons :checked + span { font-weight: 700; color: #160407; background: linear-gradient(90deg, #0000 4px, #1604078c 0 5px, #0000 0 calc(100% - 5px), #1604078c 0 calc(100% - 4px), #0000 0), color-mix(in oklab, var(--hue) 78%, #f4e4cf); }
+.ribbons :focus-visible + span { box-shadow: inset 0 0 0 3px var(--tallow); }
+.ribbons .bare:not(:has(:checked)) > span { color: color-mix(in srgb, var(--bone) 72%, #0d0608); background: color-mix(in oklab, var(--hue) 16%, #0d0608); }
+.ribbons .count { font-variant-numeric: lining-nums tabular-nums; }
+
+/* The card beside a book: its GitHub cover, matted like the plates. */
+#card { position: fixed; z-index: 6; width: min(23rem, calc(100vw - 1rem)); padding: 0.9rem 0.9rem 0.8rem; color: var(--bone); --c: #c9994f; background: linear-gradient(var(--c) 0 0) 0 0 / 1.6rem 2px, linear-gradient(var(--c) 0 0) 0 0 / 2px 1.6rem, linear-gradient(var(--c) 0 0) 100% 0 / 1.6rem 2px, linear-gradient(var(--c) 0 0) 100% 0 / 2px 1.6rem, linear-gradient(var(--c) 0 0) 0 100% / 1.6rem 2px, linear-gradient(var(--c) 0 0) 0 100% / 2px 1.6rem, linear-gradient(var(--c) 0 0) 100% 100% / 1.6rem 2px, linear-gradient(var(--c) 0 0) 100% 100% / 2px 1.6rem, linear-gradient(color-mix(in oklab, var(--hue) 18%, #0000), #0000 70%), #10070b; background-repeat: no-repeat; outline: 1px solid #a67c3d77; outline-offset: -6px; box-shadow: 0 0 0 1px #000, 0 1.6rem 3.5rem #000, 0 0 4rem #ff8a3d1f; pointer-events: none; animation: card 0.16s ease-out; }
+@keyframes card { from { opacity: 0; transform: translateY(0.4rem); } }
+#card .cover { position: relative; aspect-ratio: 2; margin-bottom: 0.7rem; overflow: hidden; background: radial-gradient(circle at 50% 65%, color-mix(in srgb, var(--hue) 40%, #0d0608), #0d0608 75%); }
+#card .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: card 0.2s ease-out; }
+#card .cover:has(img) { background: #dcc49a; }
+#card .cover img { mix-blend-mode: multiply; filter: contrast(1.05); }
+#card h3 { font: 400 2rem/1 "Jacquard 24", Alegreya, serif; color: #f3dfb9; overflow-wrap: anywhere; }
+#card p { margin: 0.2rem 0 0; font-size: 1.0625rem; line-height: 1.35; }
+#card .about { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; overflow-wrap: anywhere; margin-top: 0.4rem; }
+#card .quiet { color: var(--quiet); }
+#card .love { color: var(--tallow); }
+#card mark { background: none; color: var(--tallow); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.15em; }
 
 /* Iron railings where one part of the city meets the next. */
 .chapter, footer { position: relative; }
@@ -204,20 +258,23 @@ footer p { max-width: 42em; margin: 0 0 0.6rem; }
 @media (max-width: 52rem) {
   .chapters { grid-template-columns: repeat(2, 1fr); gap: 0.75rem 1.25rem; }
   .nest { height: 14.5rem; }
-  .shelves { --row: 14.5rem; --board: 1.2rem; }
-  /* The filters slide sideways, so the shelves stay in sight. */
-  .finder fieldset { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0.6rem calc(-1 * var(--gutter)) 0; padding: 0.35rem var(--gutter); }
-  .finder fieldset label { flex: none; }
-  .finder legend { position: absolute; clip-path: inset(50%); }
-  .finder :focus-visible + span { outline-offset: 0; }
-  #found { margin-top: 0.75rem; }
-  .open .book { flex: 1 1 10rem; max-width: 20rem; }
-  .open .book a { width: 100%; }
-  .open .book .cover span { -webkit-line-clamp: 4; }
+  .case { --row: 19.5rem; --board: 2.1rem; }
+  .jar { --size: 0.875rem; }
+  .skull::before { width: 10.9375rem; height: 13.125rem; }
+  .book span { font-size: 1.0625rem; }
+  .size4 span { font-size: 1.25rem; }
+  .size5 span { font-size: 1.5rem; }
+  .size1 a, .size2 a { height: 73%; }
+  .book.long span { font-size: 1rem; }
+  .size5.long span { font-size: 1.125rem; }
+  .shelves, #no-match { padding-left: 0.6rem; padding-right: 0.6rem; }
+  .ribbons { padding: 0 0.6rem; }
+  .beam { padding-left: calc(var(--post) + 0.6rem); padding-right: calc(var(--post) + 0.6rem); }
+  .slot { flex: 1 1 100%; }
   .plate, .plate:nth-child(n) { grid-column: 1 / -1; }
 }
 @media (max-width: 36rem) {
   .tile:first-child { grid-column: auto; grid-row: auto; }
   .chapter-head { flex-direction: column; align-items: flex-start; }
 }
-@media (prefers-reduced-motion: reduce) { .wings { animation: none !important; } .book a, .tile .picture > * { transition: none; } .shelves::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .wings { animation: none !important; } .book a, .ribbons label, .tile .picture > * { transition: none; } #card, #card img { animation: none !important; } .shelves::after, .candles::after, .jar .specimen { animation: none; } }
